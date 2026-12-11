@@ -270,15 +270,11 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
           setSettings(cloudSettings);
           cloudInitializedRef.current = true;
         } else if (!cloudInitializedRef.current && receivedAccounts && latestAccounts.length === 0) {
-          // Primeiro login de conta nova na nuvem: cria as 8 contas padrão automaticamente
+          // Primeiro login de conta nova na nuvem: carrega a base real de Dezembro 2026
           cloudInitializedRef.current = true;
-          const defaults = createDefaultAccounts(`${getCurrentYearMonth()}-01`);
-          const defaultSettings = createDefaultSettings();
+          const initialSeed = createDemoSeedData(getCurrentYearMonth());
           try {
-            await batchWriteToFirestore(db, user.uid, {
-              accounts: defaults,
-              settings: defaultSettings,
-            });
+            await batchWriteToFirestore(db, user.uid, initialSeed);
           } catch (err) {
             setSyncError(err instanceof Error ? err.message : 'Erro ao inicializar contas na nuvem');
           }
@@ -782,6 +778,12 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     if (syncMode === 'cloud' && user) {
       const { db } = getFirebaseServices();
       if (db) {
+        await Promise.all([
+          ...transactions.map((t) => deleteFirestoreDoc(db, user.uid, 'transactions', t.id)),
+          ...reserves.map((r) => deleteFirestoreDoc(db, user.uid, 'reserves', r.id)),
+          ...settlements.map((s) => deleteFirestoreDoc(db, user.uid, 'settlements', s.id)),
+          ...accounts.map((a) => deleteFirestoreDoc(db, user.uid, 'accounts', a.id)),
+        ]);
         await batchWriteToFirestore(db, user.uid, demo);
       }
     } else {
@@ -791,7 +793,8 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       setSettlements(demo.settlements);
       setSettings(demo.settings);
     }
-  }, [selectedYearMonth, syncMode, user]);
+    setSelectedYearMonth('2026-12');
+  }, [accounts, reserves, settlements, transactions, selectedYearMonth, syncMode, user]);
 
   // --- Derived Calculations (memoized) ---
   const accountSummaries = useMemo(

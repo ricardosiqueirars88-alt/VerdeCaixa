@@ -89,8 +89,11 @@ export function ReportsView() {
           text: `Backup restaurado com sucesso (${validated.accounts.length} contas, ${validated.transactions.length} lançamentos).`,
         });
       }
-    } catch {
-      setFeedback({ type: 'err', text: 'Erro ao restaurar backup JSON.' });
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? `Erro ao restaurar backup JSON: ${err.message}` : 'Erro ao restaurar backup JSON.',
+      });
     } finally {
       e.target.value = '';
     }
@@ -305,15 +308,15 @@ export function ReportsView() {
           <button
             type="button"
             onClick={async () => {
-              if (confirm('Carregar dados de demonstração para explorar os gráficos e relatórios?')) {
+              if (confirm('Carregar a base real de Dezembro 2026 (contas, lançamentos, cofrinhos PicPay e acertos)? Isso substituirá os dados atuais.')) {
                 await loadDemoData();
-                setFeedback({ type: 'ok', text: 'Dados de demonstração carregados!' });
+                setFeedback({ type: 'ok', text: 'Base real de Dezembro 2026 carregada com sucesso!' });
               }
             }}
             className={BTN_SECONDARY}
           >
             <Sparkles className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
-            Carregar Exemplo
+            Carregar Base Dez/2026
           </button>
           <button
             type="button"

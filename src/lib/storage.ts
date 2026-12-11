@@ -15,7 +15,7 @@ import {
   Transaction,
 } from '@/types/finance';
 
-const LOCAL_STORAGE_KEY = 'verdecaixa_data_v1';
+const LOCAL_STORAGE_KEY = 'verdecaixa_data_dez2026_v2';
 
 export interface LocalFinanceState {
   version: 1;

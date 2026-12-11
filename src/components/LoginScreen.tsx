@@ -271,7 +271,7 @@ export function LoginScreen() {
 
                   <div className="relative flex items-center justify-center">
                     <span className="w-full border-t border-zinc-200 dark:border-zinc-800" />
-                    <span className="bg-white dark:bg-[#111513] px-3 text-[11px] uppercase tracking-wider text-zinc-400">
+                    <span className="whitespace-nowrap bg-white dark:bg-[#111513] px-3 text-[11px] uppercase tracking-wider text-zinc-400">
                       ou usuário e senha
                     </span>
                     <span className="w-full border-t border-zinc-200 dark:border-zinc-800" />

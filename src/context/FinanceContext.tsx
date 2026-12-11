@@ -11,12 +11,14 @@ import React, {
 } from 'react';
 import {
   createUserWithEmailAndPassword,
+  getRedirectResult,
   GoogleAuthProvider,
   onAuthStateChanged,
   sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   updateProfile,
   User,
@@ -208,6 +210,14 @@ function mapFirebaseAuthError(err: unknown): Error {
       return new Error('Muitas tentativas seguidas. Aguarde alguns instantes e tente novamente.');
     case 'auth/popup-closed-by-user':
       return new Error('Janela de login do Google foi fechada antes de concluir.');
+    case 'auth/popup-blocked':
+      return new Error('O navegador bloqueou o popup do Google. Libere popups ou use E-mail e Senha abaixo.');
+    case 'auth/unauthorized-domain':
+      return new Error(
+        'Domínio verdecaixa.vercel.app ainda não foi autorizado no Firebase Console (Authentication → Settings → Authorized domains). Você pode usar E-mail e Senha abaixo enquanto isso.'
+      );
+    case 'auth/operation-not-allowed':
+      return new Error('Este método de login ainda não está ativado no Firebase Console (Authentication → Sign-in method).');
     default:
       return err instanceof Error ? err : new Error('Não foi possível autenticar.');
   }
@@ -258,6 +268,10 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       queueMicrotask(() => setAuthLoading(false));
       return;
     }
+
+    getRedirectResult(auth).catch(() => {
+      // Ignora caso não haja retorno pendente de redirect
+    });
 
     const unsub = onAuthStateChanged(auth, (firebaseUser) => {
       setUser(firebaseUser);
@@ -326,9 +340,9 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   const signInWithGoogle = useCallback(async () => {
     const { auth } = getFirebaseServices();
     if (!auth) throw new Error('Firebase ainda não configurado neste ambiente.');
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
     try {
-      const provider = new GoogleAuthProvider();
-      provider.setCustomParameters({ prompt: 'select_account' });
       const cred = await signInWithPopup(auth, provider);
       if (!isAuthorizedFamilyEmail(cred.user.email)) {
         await signOut(auth);
@@ -337,6 +351,14 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         );
       }
     } catch (err) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code)
+          : '';
+      if (code === 'auth/popup-blocked') {
+        await signInWithRedirect(auth, provider);
+        return;
+      }
       throw mapFirebaseAuthError(err);
     }
   }, []);

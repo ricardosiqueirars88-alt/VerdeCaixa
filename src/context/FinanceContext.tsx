@@ -13,6 +13,8 @@ import {
   createUserWithEmailAndPassword,
   GoogleAuthProvider,
   onAuthStateChanged,
+  sendEmailVerification,
+  sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
@@ -37,9 +39,10 @@ import {
 import {
   createDefaultAccounts,
   createDefaultSettings,
-  createDemoSeedData,
   DEFAULT_EXPENSE_CATEGORIES,
   DEFAULT_INCOME_CATEGORIES,
+  FAMILY_HOUSEHOLD_ID,
+  isAuthorizedFamilyEmail,
 } from '@/lib/constants';
 import {
   addMonthsToISODate,
@@ -58,13 +61,19 @@ import {
 import { getFirebaseServices, isFirebaseConfigured } from '@/lib/firebase';
 import {
   batchWriteToFirestore,
+  clearLocalFinanceState,
   deleteFirestoreDoc,
-  loadLocalFinanceState,
   saveFirestoreSettings,
-  saveLocalFinanceState,
-  subscribeUserCollections,
+  subscribeHouseholdCollections,
   upsertFirestoreDoc,
 } from '@/lib/storage';
+
+export type AuthStatus =
+  | 'loading'
+  | 'unauthenticated'
+  | 'unauthorized'
+  | 'unverified'
+  | 'authenticated';
 
 export interface CreateTransactionInput {
   type: Transaction['type'];
@@ -87,12 +96,16 @@ interface FinanceContextValue {
   // Auth & Sync
   user: User | null;
   authLoading: boolean;
+  authStatus: AuthStatus;
   syncMode: 'cloud' | 'local';
   firebaseReady: boolean;
   syncError: string | null;
   signInWithGoogle: () => Promise<void>;
   signInWithEmail: (email: string, password: string) => Promise<void>;
   signUpWithEmail: (name: string, email: string, password: string) => Promise<void>;
+  sendVerificationEmail: () => Promise<void>;
+  refreshAuthUser: () => Promise<boolean>;
+  sendPasswordReset: (email: string) => Promise<void>;
   logout: () => Promise<void>;
   syncLocalToCloud: () => Promise<void>;
 
@@ -177,10 +190,34 @@ const INITIAL_STATIC_SETTINGS: AppSettings = {
   updatedAt: '2026-01-01T00:00:00.000Z',
 };
 
+function mapFirebaseAuthError(err: unknown): Error {
+  const code =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as { code?: unknown }).code)
+      : '';
+  switch (code) {
+    case 'auth/invalid-credential':
+    case 'auth/wrong-password':
+    case 'auth/user-not-found':
+      return new Error('E-mail ou senha incorretos. Se ainda não criou senha, use a aba "Primeiro Acesso" ou entre com Google.');
+    case 'auth/email-already-in-use':
+      return new Error('Este e-mail já possui senha cadastrada. Use a aba "Entrar" ou clique em "Entrar com Google".');
+    case 'auth/weak-password':
+      return new Error('A senha precisa ter pelo menos 6 caracteres.');
+    case 'auth/too-many-requests':
+      return new Error('Muitas tentativas seguidas. Aguarde alguns instantes e tente novamente.');
+    case 'auth/popup-closed-by-user':
+      return new Error('Janela de login do Google foi fechada antes de concluir.');
+    default:
+      return err instanceof Error ? err : new Error('Não foi possível autenticar.');
+  }
+}
+
 export function FinanceProvider({ children }: { children: React.ReactNode }) {
   const [selectedYearMonth, setSelectedYearMonth] = useState<string>('2026-12');
   const [user, setUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState<boolean>(isFirebaseConfigured);
+  const [authRevision, setAuthRevision] = useState<number>(0);
   const [syncError, setSyncError] = useState<string | null>(null);
 
   const [accounts, setAccounts] = useState<Account[]>([]);
@@ -188,74 +225,67 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   const [reserves, setReserves] = useState<Reserve[]>([]);
   const [settlements, setSettlements] = useState<Settlement[]>([]);
   const [settings, setSettings] = useState<AppSettings>(INITIAL_STATIC_SETTINGS);
-  const [localLoaded, setLocalLoaded] = useState(false);
 
   const cloudInitializedRef = useRef(false);
-  const syncMode: 'cloud' | 'local' = user && isFirebaseConfigured ? 'cloud' : 'local';
 
-  // 1. Inicializa estado local e mês atual ao montar no cliente
+  const authStatus: AuthStatus = useMemo(() => {
+    void authRevision;
+    if (authLoading) return 'loading';
+    if (!user) return 'unauthenticated';
+    if (!isAuthorizedFamilyEmail(user.email)) return 'unauthorized';
+    if (!user.emailVerified) return 'unverified';
+    return 'authenticated';
+  }, [authLoading, user, authRevision]);
+
+  const syncMode: 'cloud' | 'local' = 'cloud';
+
+  // 1. Limpa qualquer cache local legado e define mês atual ao montar no cliente
   useEffect(() => {
     queueMicrotask(() => {
-      const currentYM = getCurrentYearMonth();
-      setSelectedYearMonth(currentYM);
-      const stored = loadLocalFinanceState();
-      if (stored && stored.accounts.length > 0) {
-        setAccounts(stored.accounts);
-        setTransactions(stored.transactions ?? []);
-        setReserves(stored.reserves ?? []);
-        setSettlements(stored.settlements ?? []);
-        setSettings(stored.settings ?? createDefaultSettings());
-      } else {
-        const seed = createDemoSeedData(currentYM);
-        setAccounts(seed.accounts);
-        setTransactions(seed.transactions);
-        setReserves(seed.reserves);
-        setSettlements(seed.settlements);
-        setSettings(seed.settings);
-        saveLocalFinanceState({ version: 1, ...seed });
-      }
-      setLocalLoaded(true);
+      clearLocalFinanceState();
+      setSelectedYearMonth(getCurrentYearMonth());
     });
   }, []);
 
-  // 2. Persiste em localStorage sempre que estiver em modo local
+  // 2. Observa autenticação Firebase
   useEffect(() => {
-    if (!localLoaded || syncMode !== 'local') return;
-    saveLocalFinanceState({
-      version: 1,
-      accounts,
-      transactions,
-      reserves,
-      settlements,
-      settings,
-    });
-  }, [accounts, transactions, reserves, settlements, settings, localLoaded, syncMode]);
-
-  // 3. Observa autenticação Firebase
-  useEffect(() => {
-    if (!isFirebaseConfigured) return;
+    if (!isFirebaseConfigured) {
+      queueMicrotask(() => setAuthLoading(false));
+      return;
+    }
     const { auth } = getFirebaseServices();
-    if (!auth) return;
+    if (!auth) {
+      queueMicrotask(() => setAuthLoading(false));
+      return;
+    }
 
     const unsub = onAuthStateChanged(auth, (firebaseUser) => {
       setUser(firebaseUser);
       setAuthLoading(false);
       cloudInitializedRef.current = false;
+      if (!firebaseUser) {
+        setAccounts([]);
+        setTransactions([]);
+        setReserves([]);
+        setSettlements([]);
+        setSettings(INITIAL_STATIC_SETTINGS);
+        setSyncError(null);
+      }
     });
 
     return () => unsub();
   }, []);
 
-  // 4. Assina coleções do Firestore em tempo real quando autenticado
+  // 3. Assina o cofre familiar compartilhado (/households/familia-principal/...) apenas se autenticado, autorizado e verificado
   useEffect(() => {
-    if (!user || !isFirebaseConfigured) return;
+    if (authStatus !== 'authenticated' || !user || !isFirebaseConfigured) return;
     const { db } = getFirebaseServices();
     if (!db) return;
 
     let receivedAccounts = false;
     let latestAccounts: Account[] = [];
 
-    const unsub = subscribeUserCollections(db, user.uid, {
+    const unsub = subscribeHouseholdCollections(db, FAMILY_HOUSEHOLD_ID, {
       onAccounts: (items) => {
         receivedAccounts = true;
         latestAccounts = items;
@@ -270,11 +300,15 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
           setSettings(cloudSettings);
           cloudInitializedRef.current = true;
         } else if (!cloudInitializedRef.current && receivedAccounts && latestAccounts.length === 0) {
-          // Primeiro login de conta nova na nuvem: carrega a base real de Dezembro 2026
+          // Primeira abertura do cofre familiar vazio: cria as 8 contas padrão zeradas
           cloudInitializedRef.current = true;
-          const initialSeed = createDemoSeedData(getCurrentYearMonth());
+          const defaults = createDefaultAccounts(`${getCurrentYearMonth()}-01`);
+          const defaultSettings = createDefaultSettings();
           try {
-            await batchWriteToFirestore(db, user.uid, initialSeed);
+            await batchWriteToFirestore(db, FAMILY_HOUSEHOLD_ID, {
+              accounts: defaults,
+              settings: defaultSettings,
+            });
           } catch (err) {
             setSyncError(err instanceof Error ? err.message : 'Erro ao inicializar contas na nuvem');
           }
@@ -286,59 +320,106 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     });
 
     return () => unsub();
-  }, [user]);
+  }, [authStatus, user]);
 
   // --- Auth actions ---
   const signInWithGoogle = useCallback(async () => {
     const { auth } = getFirebaseServices();
     if (!auth) throw new Error('Firebase ainda não configurado neste ambiente.');
-    const provider = new GoogleAuthProvider();
-    await signInWithPopup(auth, provider);
+    try {
+      const provider = new GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: 'select_account' });
+      const cred = await signInWithPopup(auth, provider);
+      if (!isAuthorizedFamilyEmail(cred.user.email)) {
+        await signOut(auth);
+        throw new Error(
+          `Acesso restrito: o e-mail "${cred.user.email ?? ''}" não está autorizado a acessar este cofre familiar.`
+        );
+      }
+    } catch (err) {
+      throw mapFirebaseAuthError(err);
+    }
   }, []);
 
   const signInWithEmail = useCallback(async (email: string, password: string) => {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!isAuthorizedFamilyEmail(cleanEmail)) {
+      throw new Error('Acesso restrito: apenas os e-mails autorizados da família podem entrar.');
+    }
     const { auth } = getFirebaseServices();
     if (!auth) throw new Error('Firebase ainda não configurado neste ambiente.');
-    await signInWithEmailAndPassword(auth, email, password);
+    try {
+      await signInWithEmailAndPassword(auth, cleanEmail, password);
+    } catch (err) {
+      throw mapFirebaseAuthError(err);
+    }
   }, []);
 
   const signUpWithEmail = useCallback(async (name: string, email: string, password: string) => {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!isAuthorizedFamilyEmail(cleanEmail)) {
+      throw new Error('Cadastro bloqueado: apenas os e-mails autorizados da família podem criar senha.');
+    }
     const { auth } = getFirebaseServices();
     if (!auth) throw new Error('Firebase ainda não configurado neste ambiente.');
-    const cred = await createUserWithEmailAndPassword(auth, email, password);
-    if (name.trim()) {
-      await updateProfile(cred.user, { displayName: name.trim() });
+    try {
+      const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
+      if (name.trim()) {
+        await updateProfile(cred.user, { displayName: name.trim() });
+      }
+      await sendEmailVerification(cred.user);
+    } catch (err) {
+      throw mapFirebaseAuthError(err);
+    }
+  }, []);
+
+  const sendVerificationEmail = useCallback(async () => {
+    const { auth } = getFirebaseServices();
+    if (!auth?.currentUser) throw new Error('Nenhum usuário conectado.');
+    await sendEmailVerification(auth.currentUser);
+  }, []);
+
+  const refreshAuthUser = useCallback(async () => {
+    const { auth } = getFirebaseServices();
+    if (!auth?.currentUser) return false;
+    await auth.currentUser.reload();
+    await auth.currentUser.getIdToken(true);
+    setUser(auth.currentUser);
+    setAuthRevision((r) => r + 1);
+    return auth.currentUser.emailVerified;
+  }, []);
+
+  const sendPasswordReset = useCallback(async (email: string) => {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!isAuthorizedFamilyEmail(cleanEmail)) {
+      throw new Error('Informe um dos e-mails autorizados da família para redefinir a senha.');
+    }
+    const { auth } = getFirebaseServices();
+    if (!auth) throw new Error('Firebase ainda não configurado neste ambiente.');
+    try {
+      await sendPasswordResetEmail(auth, cleanEmail);
+    } catch (err) {
+      throw mapFirebaseAuthError(err);
     }
   }, []);
 
   const logout = useCallback(async () => {
     const { auth } = getFirebaseServices();
+    clearLocalFinanceState();
+    setAccounts([]);
+    setTransactions([]);
+    setReserves([]);
+    setSettlements([]);
+    setSettings(INITIAL_STATIC_SETTINGS);
+    setSyncError(null);
     if (auth) {
       await signOut(auth);
-    }
-    const stored = loadLocalFinanceState();
-    if (stored) {
-      setAccounts(stored.accounts);
-      setTransactions(stored.transactions);
-      setReserves(stored.reserves);
-      setSettlements(stored.settlements);
-      setSettings(stored.settings);
     }
   }, []);
 
   const syncLocalToCloud = useCallback(async () => {
-    if (!user) return;
-    const { db } = getFirebaseServices();
-    const local = loadLocalFinanceState();
-    if (!db || !local) return;
-    await batchWriteToFirestore(db, user.uid, {
-      accounts: local.accounts,
-      transactions: local.transactions,
-      reserves: local.reserves,
-      settlements: local.settlements,
-      settings: local.settings,
-    });
-  }, [user]);
+    // No modo 100% nuvem autenticada, todos os dados já vivem diretamente no Firestore.
+  }, []);
 
   // --- CRUD Accounts ---
   const saveAccount = useCallback(
@@ -348,6 +429,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         order?: number;
       }
     ) => {
+      if (authStatus !== 'authenticated') return;
       const now = new Date().toISOString();
       const existing = input.id ? accounts.find((a) => a.id === input.id) : undefined;
       const item: Account = {
@@ -363,38 +445,28 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         updatedAt: now,
       };
 
-      if (syncMode === 'cloud' && user) {
-        const { db } = getFirebaseServices();
-        if (db) await upsertFirestoreDoc(db, user.uid, 'accounts', item);
-      } else {
-        setAccounts((prev) => {
-          const exists = prev.some((a) => a.id === item.id);
-          return exists ? prev.map((a) => (a.id === item.id ? item : a)) : [...prev, item];
-        });
-      }
+      const { db } = getFirebaseServices();
+      if (db) await upsertFirestoreDoc(db, FAMILY_HOUSEHOLD_ID, 'accounts', item);
     },
-    [accounts, syncMode, user]
+    [accounts, authStatus]
   );
 
   const deleteAccount = useCallback(
     async (id: string) => {
-      if (syncMode === 'cloud' && user) {
-        const { db } = getFirebaseServices();
-        if (db) await deleteFirestoreDoc(db, user.uid, 'accounts', id);
-      } else {
-        setAccounts((prev) => prev.filter((a) => a.id !== id));
-      }
+      if (authStatus !== 'authenticated') return;
+      const { db } = getFirebaseServices();
+      if (db) await deleteFirestoreDoc(db, FAMILY_HOUSEHOLD_ID, 'accounts', id);
     },
-    [syncMode, user]
+    [authStatus]
   );
 
   // --- CRUD Transactions ---
   const saveTransaction = useCallback(
     async (input: CreateTransactionInput & { id?: string }) => {
+      if (authStatus !== 'authenticated') return;
       const now = new Date().toISOString();
       const existing = input.id ? transactions.find((t) => t.id === input.id) : undefined;
 
-      // Verifica se deve gerar parcelas futuras (ex: "1/12" -> gera 1/12 até 12/12)
       const itemsToSave: Transaction[] = [];
       const instMatch =
         !existing && input.generateRemainingInstallments && input.installment
@@ -450,31 +522,21 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         });
       }
 
-      if (syncMode === 'cloud' && user) {
-        const { db } = getFirebaseServices();
-        if (db) {
-          if (itemsToSave.length === 1) {
-            await upsertFirestoreDoc(db, user.uid, 'transactions', itemsToSave[0]);
-          } else {
-            await batchWriteToFirestore(db, user.uid, { transactions: itemsToSave });
-          }
+      const { db } = getFirebaseServices();
+      if (db) {
+        if (itemsToSave.length === 1) {
+          await upsertFirestoreDoc(db, FAMILY_HOUSEHOLD_ID, 'transactions', itemsToSave[0]);
+        } else {
+          await batchWriteToFirestore(db, FAMILY_HOUSEHOLD_ID, { transactions: itemsToSave });
         }
-      } else {
-        setTransactions((prev) => {
-          let next = [...prev];
-          for (const item of itemsToSave) {
-            const exists = next.some((t) => t.id === item.id);
-            next = exists ? next.map((t) => (t.id === item.id ? item : t)) : [item, ...next];
-          }
-          return next;
-        });
       }
     },
-    [transactions, syncMode, user]
+    [transactions, authStatus]
   );
 
   const toggleTransactionStatus = useCallback(
     async (id: string) => {
+      if (authStatus !== 'authenticated') return;
       const target = transactions.find((t) => t.id === id);
       if (!target) return;
       const updated: Transaction = {
@@ -482,44 +544,34 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         status: target.status === 'paid' ? 'pending' : 'paid',
         updatedAt: new Date().toISOString(),
       };
-      if (syncMode === 'cloud' && user) {
-        const { db } = getFirebaseServices();
-        if (db) await upsertFirestoreDoc(db, user.uid, 'transactions', updated);
-      } else {
-        setTransactions((prev) => prev.map((t) => (t.id === id ? updated : t)));
-      }
+      const { db } = getFirebaseServices();
+      if (db) await upsertFirestoreDoc(db, FAMILY_HOUSEHOLD_ID, 'transactions', updated);
     },
-    [transactions, syncMode, user]
+    [transactions, authStatus]
   );
 
   const deleteTransaction = useCallback(
     async (id: string) => {
-      if (syncMode === 'cloud' && user) {
-        const { db } = getFirebaseServices();
-        if (db) await deleteFirestoreDoc(db, user.uid, 'transactions', id);
-      } else {
-        setTransactions((prev) => prev.filter((t) => t.id !== id));
-      }
+      if (authStatus !== 'authenticated') return;
+      const { db } = getFirebaseServices();
+      if (db) await deleteFirestoreDoc(db, FAMILY_HOUSEHOLD_ID, 'transactions', id);
     },
-    [syncMode, user]
+    [authStatus]
   );
 
   const importTransactionsBatch = useCallback(
     async (txs: Transaction[]) => {
-      if (txs.length === 0) return;
-      if (syncMode === 'cloud' && user) {
-        const { db } = getFirebaseServices();
-        if (db) await batchWriteToFirestore(db, user.uid, { transactions: txs });
-      } else {
-        setTransactions((prev) => [...txs, ...prev]);
-      }
+      if (authStatus !== 'authenticated' || txs.length === 0) return;
+      const { db } = getFirebaseServices();
+      if (db) await batchWriteToFirestore(db, FAMILY_HOUSEHOLD_ID, { transactions: txs });
     },
-    [syncMode, user]
+    [authStatus]
   );
 
   // --- CRUD Reserves ---
   const saveReserve = useCallback(
     async (input: Omit<Reserve, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }) => {
+      if (authStatus !== 'authenticated') return;
       const now = new Date().toISOString();
       const existing = input.id ? reserves.find((r) => r.id === input.id) : undefined;
       const item: Reserve = {
@@ -534,29 +586,19 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         createdAt: existing?.createdAt ?? now,
         updatedAt: now,
       };
-      if (syncMode === 'cloud' && user) {
-        const { db } = getFirebaseServices();
-        if (db) await upsertFirestoreDoc(db, user.uid, 'reserves', item);
-      } else {
-        setReserves((prev) => {
-          const exists = prev.some((r) => r.id === item.id);
-          return exists ? prev.map((r) => (r.id === item.id ? item : r)) : [...prev, item];
-        });
-      }
+      const { db } = getFirebaseServices();
+      if (db) await upsertFirestoreDoc(db, FAMILY_HOUSEHOLD_ID, 'reserves', item);
     },
-    [reserves, syncMode, user]
+    [reserves, authStatus]
   );
 
   const deleteReserve = useCallback(
     async (id: string) => {
-      if (syncMode === 'cloud' && user) {
-        const { db } = getFirebaseServices();
-        if (db) await deleteFirestoreDoc(db, user.uid, 'reserves', id);
-      } else {
-        setReserves((prev) => prev.filter((r) => r.id !== id));
-      }
+      if (authStatus !== 'authenticated') return;
+      const { db } = getFirebaseServices();
+      if (db) await deleteFirestoreDoc(db, FAMILY_HOUSEHOLD_ID, 'reserves', id);
     },
-    [syncMode, user]
+    [authStatus]
   );
 
   // --- CRUD Settlements ---
@@ -569,6 +611,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         initialPaymentMethod?: Transaction['paymentMethod'];
       }
     ) => {
+      if (authStatus !== 'authenticated') return;
       const now = new Date().toISOString();
       const existing = input.id ? settlements.find((s) => s.id === input.id) : undefined;
       const item: Settlement = {
@@ -585,12 +628,10 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         updatedAt: now,
       };
 
-      // Opcionalmente registra a saída/entrada inicial no fluxo de caixa quando o empréstimo ocorre hoje
       let initialTx: Transaction | null = null;
       if (!existing && input.createInitialCashFlow && input.initialAccountId) {
         initialTx = {
           id: generateId('tx'),
-          // Se emprestei a alguém (receivable), saiu dinheiro do meu caixa; se peguei emprestado (payable), entrou no meu caixa
           type: input.direction === 'receivable' ? 'expense' : 'income',
           description:
             input.direction === 'receivable'
@@ -606,32 +647,22 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
           paymentMethod: input.initialPaymentMethod ?? 'PIX',
           installment: null,
           installmentGroupId: null,
-          settlementId: null, // Não entra como pagamento/abatimento, é a origem!
+          settlementId: null,
           notes: `Origem do acerto #${item.id}`,
           createdAt: now,
           updatedAt: now,
         };
       }
 
-      if (syncMode === 'cloud' && user) {
-        const { db } = getFirebaseServices();
-        if (db) {
-          await batchWriteToFirestore(db, user.uid, {
-            settlements: [item],
-            transactions: initialTx ? [initialTx] : undefined,
-          });
-        }
-      } else {
-        setSettlements((prev) => {
-          const exists = prev.some((s) => s.id === item.id);
-          return exists ? prev.map((s) => (s.id === item.id ? item : s)) : [item, ...prev];
+      const { db } = getFirebaseServices();
+      if (db) {
+        await batchWriteToFirestore(db, FAMILY_HOUSEHOLD_ID, {
+          settlements: [item],
+          transactions: initialTx ? [initialTx] : undefined,
         });
-        if (initialTx) {
-          setTransactions((prev) => [initialTx!, ...prev]);
-        }
       }
     },
-    [settlements, syncMode, user]
+    [settlements, authStatus]
   );
 
   const registerSettlementPayment = useCallback(
@@ -666,19 +697,17 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
 
   const deleteSettlement = useCallback(
     async (id: string) => {
-      if (syncMode === 'cloud' && user) {
-        const { db } = getFirebaseServices();
-        if (db) await deleteFirestoreDoc(db, user.uid, 'settlements', id);
-      } else {
-        setSettlements((prev) => prev.filter((s) => s.id !== id));
-      }
+      if (authStatus !== 'authenticated') return;
+      const { db } = getFirebaseServices();
+      if (db) await deleteFirestoreDoc(db, FAMILY_HOUSEHOLD_ID, 'settlements', id);
     },
-    [syncMode, user]
+    [authStatus]
   );
 
   // --- Utilities ---
   const addCustomCategory = useCallback(
     async (kind: 'income' | 'expense', name: string) => {
+      if (authStatus !== 'authenticated') return;
       const trimmed = name.trim();
       if (!trimmed) return;
       const updated: AppSettings = {
@@ -693,41 +722,30 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
             : settings.customExpenseCategories,
         updatedAt: new Date().toISOString(),
       };
-      if (syncMode === 'cloud' && user) {
-        const { db } = getFirebaseServices();
-        if (db) await saveFirestoreSettings(db, user.uid, updated);
-      } else {
-        setSettings(updated);
-      }
+      const { db } = getFirebaseServices();
+      if (db) await saveFirestoreSettings(db, FAMILY_HOUSEHOLD_ID, updated);
     },
-    [settings, syncMode, user]
+    [settings, authStatus]
   );
 
   const restoreBackup = useCallback(
     async (payload: FinanceBackupPayload) => {
-      if (syncMode === 'cloud' && user) {
-        const { db } = getFirebaseServices();
-        if (db) {
-          await Promise.all([
-            ...transactions.map((t) => deleteFirestoreDoc(db, user.uid, 'transactions', t.id)),
-            ...reserves.map((r) => deleteFirestoreDoc(db, user.uid, 'reserves', r.id)),
-            ...settlements.map((s) => deleteFirestoreDoc(db, user.uid, 'settlements', s.id)),
-            ...accounts.map((a) => deleteFirestoreDoc(db, user.uid, 'accounts', a.id)),
-          ]);
-          await batchWriteToFirestore(db, user.uid, {
-            accounts: payload.accounts,
-            transactions: payload.transactions,
-            reserves: payload.reserves,
-            settlements: payload.settlements,
-            settings: payload.settings,
-          });
-        }
-      } else {
-        setAccounts(payload.accounts);
-        setTransactions(payload.transactions);
-        setReserves(payload.reserves);
-        setSettlements(payload.settlements);
-        setSettings(payload.settings);
+      if (authStatus !== 'authenticated') return;
+      const { db } = getFirebaseServices();
+      if (db) {
+        await Promise.all([
+          ...transactions.map((t) => deleteFirestoreDoc(db, FAMILY_HOUSEHOLD_ID, 'transactions', t.id)),
+          ...reserves.map((r) => deleteFirestoreDoc(db, FAMILY_HOUSEHOLD_ID, 'reserves', r.id)),
+          ...settlements.map((s) => deleteFirestoreDoc(db, FAMILY_HOUSEHOLD_ID, 'settlements', s.id)),
+          ...accounts.map((a) => deleteFirestoreDoc(db, FAMILY_HOUSEHOLD_ID, 'accounts', a.id)),
+        ]);
+        await batchWriteToFirestore(db, FAMILY_HOUSEHOLD_ID, {
+          accounts: payload.accounts,
+          transactions: payload.transactions,
+          reserves: payload.reserves,
+          settlements: payload.settlements,
+          settings: payload.settings,
+        });
       }
 
       if (payload.transactions.length > 0) {
@@ -743,58 +761,31 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         }
       }
     },
-    [accounts, reserves, settlements, transactions, selectedYearMonth, syncMode, user]
+    [accounts, reserves, settlements, transactions, selectedYearMonth, authStatus]
   );
 
   const resetToCleanDefault = useCallback(async () => {
+    if (authStatus !== 'authenticated') return;
     const cleanAccounts = createDefaultAccounts(`${selectedYearMonth}-01`);
     const cleanSettings = createDefaultSettings();
-    if (syncMode === 'cloud' && user) {
-      const { db } = getFirebaseServices();
-      if (db) {
-        // Deleta transações, reservas e acertos existentes e grava contas zeradas
-        await Promise.all([
-          ...transactions.map((t) => deleteFirestoreDoc(db, user.uid, 'transactions', t.id)),
-          ...reserves.map((r) => deleteFirestoreDoc(db, user.uid, 'reserves', r.id)),
-          ...settlements.map((s) => deleteFirestoreDoc(db, user.uid, 'settlements', s.id)),
-          ...accounts.map((a) => deleteFirestoreDoc(db, user.uid, 'accounts', a.id)),
-        ]);
-        await batchWriteToFirestore(db, user.uid, {
-          accounts: cleanAccounts,
-          settings: cleanSettings,
-        });
-      }
-    } else {
-      setAccounts(cleanAccounts);
-      setTransactions([]);
-      setReserves([]);
-      setSettlements([]);
-      setSettings(cleanSettings);
+    const { db } = getFirebaseServices();
+    if (db) {
+      await Promise.all([
+        ...transactions.map((t) => deleteFirestoreDoc(db, FAMILY_HOUSEHOLD_ID, 'transactions', t.id)),
+        ...reserves.map((r) => deleteFirestoreDoc(db, FAMILY_HOUSEHOLD_ID, 'reserves', r.id)),
+        ...settlements.map((s) => deleteFirestoreDoc(db, FAMILY_HOUSEHOLD_ID, 'settlements', s.id)),
+        ...accounts.map((a) => deleteFirestoreDoc(db, FAMILY_HOUSEHOLD_ID, 'accounts', a.id)),
+      ]);
+      await batchWriteToFirestore(db, FAMILY_HOUSEHOLD_ID, {
+        accounts: cleanAccounts,
+        settings: cleanSettings,
+      });
     }
-  }, [accounts, reserves, settlements, transactions, selectedYearMonth, syncMode, user]);
+  }, [accounts, reserves, settlements, transactions, selectedYearMonth, authStatus]);
 
   const loadDemoData = useCallback(async () => {
-    const demo = createDemoSeedData(selectedYearMonth);
-    if (syncMode === 'cloud' && user) {
-      const { db } = getFirebaseServices();
-      if (db) {
-        await Promise.all([
-          ...transactions.map((t) => deleteFirestoreDoc(db, user.uid, 'transactions', t.id)),
-          ...reserves.map((r) => deleteFirestoreDoc(db, user.uid, 'reserves', r.id)),
-          ...settlements.map((s) => deleteFirestoreDoc(db, user.uid, 'settlements', s.id)),
-          ...accounts.map((a) => deleteFirestoreDoc(db, user.uid, 'accounts', a.id)),
-        ]);
-        await batchWriteToFirestore(db, user.uid, demo);
-      }
-    } else {
-      setAccounts(demo.accounts);
-      setTransactions(demo.transactions);
-      setReserves(demo.reserves);
-      setSettlements(demo.settlements);
-      setSettings(demo.settings);
-    }
-    setSelectedYearMonth('2026-12');
-  }, [accounts, reserves, settlements, transactions, selectedYearMonth, syncMode, user]);
+    await resetToCleanDefault();
+  }, [resetToCleanDefault]);
 
   // --- Derived Calculations (memoized) ---
   const accountSummaries = useMemo(
@@ -846,12 +837,16 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     () => ({
       user,
       authLoading,
+      authStatus,
       syncMode,
       firebaseReady: isFirebaseConfigured,
       syncError,
       signInWithGoogle,
       signInWithEmail,
       signUpWithEmail,
+      sendVerificationEmail,
+      refreshAuthUser,
+      sendPasswordReset,
       logout,
       syncLocalToCloud,
       accounts,
@@ -889,11 +884,14 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     [
       user,
       authLoading,
-      syncMode,
+      authStatus,
       syncError,
       signInWithGoogle,
       signInWithEmail,
       signUpWithEmail,
+      sendVerificationEmail,
+      refreshAuthUser,
+      sendPasswordReset,
       logout,
       syncLocalToCloud,
       accounts,

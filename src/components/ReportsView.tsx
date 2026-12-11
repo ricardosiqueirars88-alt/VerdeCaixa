@@ -7,7 +7,6 @@ import {
   FileSpreadsheet,
   FileUp,
   RotateCcw,
-  Sparkles,
   Upload,
 } from 'lucide-react';
 import { useFinance } from '@/context/FinanceContext';
@@ -37,7 +36,6 @@ export function ReportsView() {
     importTransactionsBatch,
     restoreBackup,
     resetToCleanDefault,
-    loadDemoData,
   } = useFinance();
 
   const csvInputRef = useRef<HTMLInputElement | null>(null);
@@ -298,26 +296,13 @@ export function ReportsView() {
       <div className={`${CARD_CLASS} p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4`}>
         <div>
           <h3 className="text-sm font-bold text-zinc-950 dark:text-white">
-            Gerenciar Dados Iniciais
+            Gerenciar Dados do Cofre
           </h3>
           <p className="text-xs text-zinc-500 dark:text-zinc-400">
-            Comece com as 8 contas padrão zeradas (PicPay, Itaú, Bradesco, Bradesco Ana, Santander, PagBank, Caixa e Dinheiro) ou recarregue exemplos.
+            Comece do zero com as 8 contas padrão zeradas ou restaure seu backup JSON acima para carregar seus dados na nuvem compartilhada.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={async () => {
-              if (confirm('Carregar a base real de Dezembro 2026 (contas, lançamentos, cofrinhos PicPay e acertos)? Isso substituirá os dados atuais.')) {
-                await loadDemoData();
-                setFeedback({ type: 'ok', text: 'Base real de Dezembro 2026 carregada com sucesso!' });
-              }
-            }}
-            className={BTN_SECONDARY}
-          >
-            <Sparkles className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
-            Carregar Base Dez/2026
-          </button>
           <button
             type="button"
             onClick={async () => {

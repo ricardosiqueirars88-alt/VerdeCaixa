@@ -48,6 +48,16 @@ export function saveLocalFinanceState(state: LocalFinanceState): void {
   }
 }
 
+export function clearLocalFinanceState(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(LOCAL_STORAGE_KEY);
+    window.localStorage.removeItem('verdecaixa_data_v1');
+  } catch {
+    // ignore
+  }
+}
+
 /**
  * Remove campos undefined antes de gravar no Firestore (Firestore rejeita undefined).
  */
@@ -61,9 +71,12 @@ function stripUndefined<T extends object>(obj: T): Record<string, unknown> {
   return clean;
 }
 
-export function subscribeUserCollections(
+/**
+ * Assina as coleções compartilhadas do cofre familiar em /households/{householdId}/...
+ */
+export function subscribeHouseholdCollections(
   db: Firestore,
-  userId: string,
+  householdId: string,
   callbacks: {
     onAccounts: (items: Account[]) => void;
     onTransactions: (items: Transaction[]) => void;
@@ -74,7 +87,7 @@ export function subscribeUserCollections(
   }
 ): () => void {
   const unsubAccounts = onSnapshot(
-    collection(db, 'users', userId, 'accounts'),
+    collection(db, 'households', householdId, 'accounts'),
     (snap) => {
       const items = snap.docs.map((d) => ({ ...d.data(), id: d.id } as Account));
       callbacks.onAccounts(items);
@@ -83,7 +96,7 @@ export function subscribeUserCollections(
   );
 
   const unsubTransactions = onSnapshot(
-    collection(db, 'users', userId, 'transactions'),
+    collection(db, 'households', householdId, 'transactions'),
     (snap) => {
       const items = snap.docs.map((d) => ({ ...d.data(), id: d.id } as Transaction));
       callbacks.onTransactions(items);
@@ -92,7 +105,7 @@ export function subscribeUserCollections(
   );
 
   const unsubReserves = onSnapshot(
-    collection(db, 'users', userId, 'reserves'),
+    collection(db, 'households', householdId, 'reserves'),
     (snap) => {
       const items = snap.docs.map((d) => ({ ...d.data(), id: d.id } as Reserve));
       callbacks.onReserves(items);
@@ -101,7 +114,7 @@ export function subscribeUserCollections(
   );
 
   const unsubSettlements = onSnapshot(
-    collection(db, 'users', userId, 'settlements'),
+    collection(db, 'households', householdId, 'settlements'),
     (snap) => {
       const items = snap.docs.map((d) => ({ ...d.data(), id: d.id } as Settlement));
       callbacks.onSettlements(items);
@@ -110,7 +123,7 @@ export function subscribeUserCollections(
   );
 
   const unsubSettings = onSnapshot(
-    doc(db, 'users', userId, 'settings', 'preferences'),
+    doc(db, 'households', householdId, 'settings', 'preferences'),
     (snap) => {
       callbacks.onSettings(snap.exists() ? (snap.data() as AppSettings) : null);
     },
@@ -128,36 +141,39 @@ export function subscribeUserCollections(
 
 export async function upsertFirestoreDoc<T extends { id: string }>(
   db: Firestore,
-  userId: string,
+  householdId: string,
   subcollection: 'accounts' | 'transactions' | 'reserves' | 'settlements',
   item: T
 ): Promise<void> {
-  await setDoc(doc(db, 'users', userId, subcollection, item.id), stripUndefined(item));
+  await setDoc(doc(db, 'households', householdId, subcollection, item.id), stripUndefined(item));
 }
 
 export async function deleteFirestoreDoc(
   db: Firestore,
-  userId: string,
+  householdId: string,
   subcollection: 'accounts' | 'transactions' | 'reserves' | 'settlements',
   docId: string
 ): Promise<void> {
-  await deleteDoc(doc(db, 'users', userId, subcollection, docId));
+  await deleteDoc(doc(db, 'households', householdId, subcollection, docId));
 }
 
 export async function saveFirestoreSettings(
   db: Firestore,
-  userId: string,
+  householdId: string,
   settings: AppSettings
 ): Promise<void> {
-  await setDoc(doc(db, 'users', userId, 'settings', 'preferences'), stripUndefined(settings));
+  await setDoc(
+    doc(db, 'households', householdId, 'settings', 'preferences'),
+    stripUndefined(settings)
+  );
 }
 
 /**
- * Grava um lote inteiro (ex: seed inicial, parcelas em lote, importação ou migração local→nuvem).
+ * Grava um lote inteiro no cofre familiar (/households/{householdId}/...).
  */
 export async function batchWriteToFirestore(
   db: Firestore,
-  userId: string,
+  householdId: string,
   payload: {
     accounts?: Account[];
     transactions?: Transaction[];
@@ -166,8 +182,10 @@ export async function batchWriteToFirestore(
     settings?: AppSettings;
   }
 ): Promise<void> {
-  const ops: Array<() => void> = [];
-  const entries: Array<{ col: 'accounts' | 'transactions' | 'reserves' | 'settlements'; item: { id: string } }> = [];
+  const entries: Array<{
+    col: 'accounts' | 'transactions' | 'reserves' | 'settlements';
+    item: { id: string };
+  }> = [];
 
   for (const a of payload.accounts ?? []) entries.push({ col: 'accounts', item: a });
   for (const t of payload.transactions ?? []) entries.push({ col: 'transactions', item: t });
@@ -180,7 +198,7 @@ export async function batchWriteToFirestore(
     const slice = entries.slice(i, i + CHUNK_SIZE);
     for (const entry of slice) {
       batch.set(
-        doc(db, 'users', userId, entry.col, entry.item.id),
+        doc(db, 'households', householdId, entry.col, entry.item.id),
         stripUndefined(entry.item)
       );
     }
@@ -188,7 +206,6 @@ export async function batchWriteToFirestore(
   }
 
   if (payload.settings) {
-    await saveFirestoreSettings(db, userId, payload.settings);
+    await saveFirestoreSettings(db, householdId, payload.settings);
   }
-  void ops;
 }

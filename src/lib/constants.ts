@@ -1,5 +1,16 @@
 import { Account, AppSettings, PaymentMethod, Reserve, Settlement, Transaction } from '@/types/finance';
-import { createDecember2026RealData } from './december2026Data';
+
+export const FAMILY_HOUSEHOLD_ID = 'familia-principal';
+
+export const AUTHORIZED_FAMILY_EMAILS: readonly string[] = [
+  'ricardosiqueira.rs88@gmail.com',
+  'anaclaudia.fuzita@gmail.com',
+];
+
+export function isAuthorizedFamilyEmail(email?: string | null): boolean {
+  if (!email) return false;
+  return AUTHORIZED_FAMILY_EMAILS.includes(email.trim().toLowerCase());
+}
 
 export const DEFAULT_INCOME_CATEGORIES: string[] = [
   'Salário',
@@ -105,15 +116,20 @@ export function createDefaultSettings(): AppSettings {
 }
 
 /**
- * Retorna a base inicial real de Dezembro de 2026 (planilha + cofrinhos PicPay atualizados).
+ * Retorna a estrutura inicial limpa (8 contas zeradas), sem dados pessoais no código-fonte.
  */
-export function createDemoSeedData(_currentYearMonth?: string): {
+export function createDemoSeedData(currentYearMonth = '2026-12'): {
   accounts: Account[];
   transactions: Transaction[];
   reserves: Reserve[];
   settlements: Settlement[];
   settings: AppSettings;
 } {
-  void _currentYearMonth;
-  return createDecember2026RealData();
+  return {
+    accounts: createDefaultAccounts(`${currentYearMonth}-01`),
+    transactions: [],
+    reserves: [],
+    settlements: [],
+    settings: createDefaultSettings(),
+  };
 }

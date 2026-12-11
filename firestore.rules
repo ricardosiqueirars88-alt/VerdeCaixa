@@ -7,15 +7,29 @@ service cloud.firestore {
     // Assumed Data Model
     // ===============================================================
     //
-    // Strictly per-user isolated data under /users/{userId}/<subcollection>.
-    // All collections deny unauthenticated and cross-user access.
-    // The parent /users/{userId} document is not part of this model and is
-    // denied by default; subcollection rules do not require its existence.
+    // Shared family household data lives under:
+    //   /households/familia-principal/<subcollection>
+    // Legacy per-user isolated data (for migration/compatibility) lives under:
+    //   /users/{userId}/<subcollection>
+    //
+    // Access Control:
+    //   - Strictly restricted to ONLY two verified family member emails:
+    //     ricardosiqueira.rs88@gmail.com and anaclaudia.fuzita@gmail.com
+    //     (requires authenticated user + email_verified == true).
+    //   - /households/familia-principal/<subcollection>: accessible by either
+    //     authorized family member.
+    //   - /users/{userId}/<subcollection>: accessible ONLY by an authorized
+    //     family member whose request.auth.uid == userId.
+    //   - Parent documents (/households/familia-principal, /users/{userId}) and
+    //     all other paths are denied by default; subcollection rules do not
+    //     require parent document existence.
+    //
     // Timestamps (createdAt, updatedAt) are stored as client-supplied strings
     // (e.g., ISO 8601, max 40 chars); createdAt is immutable on update.
     // Date-only fields (date, initialDate) validate YYYY-MM-DD format only.
     //
-    // Collection: users/{userId}/accounts/{accountId}
+    // Collection: households/familia-principal/accounts/{accountId}
+    //     Legacy: users/{userId}/accounts/{accountId}
     // Document ID: accountId
     // Fields:
     //   - id: string (optional, 0..100 chars)
@@ -29,7 +43,8 @@ service cloud.firestore {
     //   - createdAt: string (required, 1..40 chars, immutable on update)
     //   - updatedAt: string (required, 1..40 chars)
     //
-    // Collection: users/{userId}/transactions/{transactionId}
+    // Collection: households/familia-principal/transactions/{transactionId}
+    //     Legacy: users/{userId}/transactions/{transactionId}
     // Document ID: transactionId
     // Fields:
     //   - id: string (optional, 0..100 chars)
@@ -51,7 +66,8 @@ service cloud.firestore {
     //   - createdAt: string (required, 1..40 chars, immutable on update)
     //   - updatedAt: string (required, 1..40 chars)
     //
-    // Collection: users/{userId}/reserves/{reserveId}
+    // Collection: households/familia-principal/reserves/{reserveId}
+    //     Legacy: users/{userId}/reserves/{reserveId}
     // Document ID: reserveId
     // Fields:
     //   - id: string (optional, 0..100 chars)
@@ -65,7 +81,8 @@ service cloud.firestore {
     //   - createdAt: string (required, 1..40 chars, immutable on update)
     //   - updatedAt: string (required, 1..40 chars)
     //
-    // Collection: users/{userId}/settlements/{settlementId}
+    // Collection: households/familia-principal/settlements/{settlementId}
+    //     Legacy: users/{userId}/settlements/{settlementId}
     // Document ID: settlementId
     // Fields:
     //   - id: string (optional, 0..100 chars)
@@ -80,7 +97,8 @@ service cloud.firestore {
     //   - createdAt: string (required, 1..40 chars, immutable on update)
     //   - updatedAt: string (required, 1..40 chars)
     //
-    // Collection: users/{userId}/settings/{settingId}
+    // Collection: households/familia-principal/settings/{settingId}
+    //     Legacy: users/{userId}/settings/{settingId}
     // Document ID: settingId
     // Fields:
     //   - householdName: string (optional, 0..100 chars)
@@ -100,9 +118,28 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    // Check if the authenticated user is one of the two verified family members
+    function isAuthorizedFamilyMember() {
+      return isAuthenticated() &&
+        'email' in request.auth.token &&
+        request.auth.token.email is string &&
+        request.auth.token.email != null &&
+        'email_verified' in request.auth.token &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email.lower() in [
+          'ricardosiqueira.rs88@gmail.com',
+          'anaclaudia.fuzita@gmail.com'
+        ];
+    }
+
     // Check if the authenticated user owns the path under users/{userId}
     function isOwner(userId) {
       return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Check if the user is an authorized family member who owns users/{userId}
+    function isAuthorizedOwner(userId) {
+      return isAuthorizedFamilyMember() && isOwner(userId);
     }
 
     // Enforce strict schema: no extraneous fields allowed
@@ -304,58 +341,114 @@ service cloud.firestore {
     }
 
     // ===============================================================
-    // Per-User Isolated Subcollections
+    // Shared Family Household Subcollections
+    // ===============================================================
+
+    match /households/familia-principal {
+
+      match /accounts/{accountId} {
+        allow read: if isAuthorizedFamilyMember();
+        allow create: if isAuthorizedFamilyMember() &&
+          isValidAccount(request.resource.data);
+        allow update: if isAuthorizedFamilyMember() &&
+          isValidAccount(request.resource.data) &&
+          areImmutableFieldsUnchanged(['createdAt']);
+        allow delete: if isAuthorizedFamilyMember();
+      }
+
+      match /transactions/{transactionId} {
+        allow read: if isAuthorizedFamilyMember();
+        allow create: if isAuthorizedFamilyMember() &&
+          isValidTransaction(request.resource.data);
+        allow update: if isAuthorizedFamilyMember() &&
+          isValidTransaction(request.resource.data) &&
+          areImmutableFieldsUnchanged(['createdAt']);
+        allow delete: if isAuthorizedFamilyMember();
+      }
+
+      match /reserves/{reserveId} {
+        allow read: if isAuthorizedFamilyMember();
+        allow create: if isAuthorizedFamilyMember() &&
+          isValidReserve(request.resource.data);
+        allow update: if isAuthorizedFamilyMember() &&
+          isValidReserve(request.resource.data) &&
+          areImmutableFieldsUnchanged(['createdAt']);
+        allow delete: if isAuthorizedFamilyMember();
+      }
+
+      match /settlements/{settlementId} {
+        allow read: if isAuthorizedFamilyMember();
+        allow create: if isAuthorizedFamilyMember() &&
+          isValidSettlement(request.resource.data);
+        allow update: if isAuthorizedFamilyMember() &&
+          isValidSettlement(request.resource.data) &&
+          areImmutableFieldsUnchanged(['createdAt']);
+        allow delete: if isAuthorizedFamilyMember();
+      }
+
+      match /settings/{settingId} {
+        allow read: if isAuthorizedFamilyMember();
+        allow create: if isAuthorizedFamilyMember() &&
+          isValidSettings(request.resource.data);
+        allow update: if isAuthorizedFamilyMember() &&
+          isValidSettings(request.resource.data);
+        allow delete: if isAuthorizedFamilyMember();
+      }
+    }
+
+    // ===============================================================
+    // Legacy Per-User Isolated Subcollections (Authorized Family Only)
     // ===============================================================
 
     match /users/{userId} {
 
       match /accounts/{accountId} {
-        allow read: if isOwner(userId);
-        allow create: if isOwner(userId) &&
+        allow read: if isAuthorizedOwner(userId);
+        allow create: if isAuthorizedOwner(userId) &&
           isValidAccount(request.resource.data);
-        allow update: if isOwner(userId) &&
+        allow update: if isAuthorizedOwner(userId) &&
           isValidAccount(request.resource.data) &&
           areImmutableFieldsUnchanged(['createdAt']);
-        allow delete: if isOwner(userId);
+        allow delete: if isAuthorizedOwner(userId);
       }
 
       match /transactions/{transactionId} {
-        allow read: if isOwner(userId);
-        allow create: if isOwner(userId) &&
+        allow read: if isAuthorizedOwner(userId);
+        allow create: if isAuthorizedOwner(userId) &&
           isValidTransaction(request.resource.data);
-        allow update: if isOwner(userId) &&
+        allow update: if isAuthorizedOwner(userId) &&
           isValidTransaction(request.resource.data) &&
           areImmutableFieldsUnchanged(['createdAt']);
-        allow delete: if isOwner(userId);
+        allow delete: if isAuthorizedOwner(userId);
       }
 
       match /reserves/{reserveId} {
-        allow read: if isOwner(userId);
-        allow create: if isOwner(userId) &&
+        allow read: if isAuthorizedOwner(userId);
+        allow create: if isAuthorizedOwner(userId) &&
           isValidReserve(request.resource.data);
-        allow update: if isOwner(userId) &&
+        allow update: if isAuthorizedOwner(userId) &&
           isValidReserve(request.resource.data) &&
           areImmutableFieldsUnchanged(['createdAt']);
-        allow delete: if isOwner(userId);
+        allow delete: if isAuthorizedOwner(userId);
       }
 
       match /settlements/{settlementId} {
-        allow read: if isOwner(userId);
-        allow create: if isOwner(userId) &&
+        allow read: if isAuthorizedOwner(userId);
+        allow create: if isAuthorizedOwner(userId) &&
           isValidSettlement(request.resource.data);
-        allow update: if isOwner(userId) &&
+        allow update: if isAuthorizedOwner(userId) &&
           isValidSettlement(request.resource.data) &&
           areImmutableFieldsUnchanged(['createdAt']);
-        allow delete: if isOwner(userId);
+        allow delete: if isAuthorizedOwner(userId);
       }
 
       match /settings/{settingId} {
-        allow read: if isOwner(userId);
-        allow create: if isOwner(userId) &&
+        allow read: if isAuthorizedOwner(userId);
+        allow create: if isAuthorizedOwner(userId) &&
           isValidSettings(request.resource.data);
-        allow update: if isOwner(userId) &&
+        allow update: if isAuthorizedOwner(userId) &&
           isValidSettings(request.resource.data);
-        allow delete: if isOwner(userId);
+        allow delete: if isAuthorizedOwner(userId);
       }
     }
 

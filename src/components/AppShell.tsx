@@ -35,6 +35,7 @@ import { SettlementsView } from './SettlementsView';
 import { ReportsView } from './ReportsView';
 import { TransactionModal } from './TransactionModal';
 import { AuthModal } from './AuthModal';
+import { LoginScreen } from './LoginScreen';
 import { VoiceGeminiModal } from './VoiceGeminiModal';
 
 const NAV_ITEMS: Array<{
@@ -54,6 +55,7 @@ export function AppShell() {
   const { theme, toggleTheme } = useTheme();
   const {
     user,
+    authStatus,
     syncMode,
     syncError,
     selectedYearMonth,
@@ -80,6 +82,10 @@ export function AppShell() {
     setEditingTx(tx);
     setTxModalOpen(true);
   };
+
+  if (authStatus !== 'authenticated') {
+    return <LoginScreen />;
+  }
 
   return (
     <div className="min-h-screen flex flex-col lg:flex-row">

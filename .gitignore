@@ -38,6 +38,10 @@ yarn-error.log*
 firebase-debug.log*
 firestore-debug.log*
 
+# dados financeiros reais locais (nunca subir em repo publico)
+*-real.json
+dados-reais-*.json
+
 # vercel
 .vercel
 

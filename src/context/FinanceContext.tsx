@@ -712,6 +712,12 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       if (syncMode === 'cloud' && user) {
         const { db } = getFirebaseServices();
         if (db) {
+          await Promise.all([
+            ...transactions.map((t) => deleteFirestoreDoc(db, user.uid, 'transactions', t.id)),
+            ...reserves.map((r) => deleteFirestoreDoc(db, user.uid, 'reserves', r.id)),
+            ...settlements.map((s) => deleteFirestoreDoc(db, user.uid, 'settlements', s.id)),
+            ...accounts.map((a) => deleteFirestoreDoc(db, user.uid, 'accounts', a.id)),
+          ]);
           await batchWriteToFirestore(db, user.uid, {
             accounts: payload.accounts,
             transactions: payload.transactions,
@@ -727,8 +733,21 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         setSettlements(payload.settlements);
         setSettings(payload.settings);
       }
+
+      if (payload.transactions.length > 0) {
+        const hasInCurrent = payload.transactions.some((t) => t.date.startsWith(selectedYearMonth));
+        if (!hasInCurrent) {
+          const latestDate = payload.transactions
+            .map((t) => t.date)
+            .sort()
+            .at(-1);
+          if (latestDate && /^\d{4}-\d{2}/.test(latestDate)) {
+            setSelectedYearMonth(latestDate.slice(0, 7));
+          }
+        }
+      }
     },
-    [syncMode, user]
+    [accounts, reserves, settlements, transactions, selectedYearMonth, syncMode, user]
   );
 
   const resetToCleanDefault = useCallback(async () => {

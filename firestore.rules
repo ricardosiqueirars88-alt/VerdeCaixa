@@ -1,0 +1,370 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Strictly per-user isolated data under /users/{userId}/<subcollection>.
+    // All collections deny unauthenticated and cross-user access.
+    // The parent /users/{userId} document is not part of this model and is
+    // denied by default; subcollection rules do not require its existence.
+    // Timestamps (createdAt, updatedAt) are stored as client-supplied strings
+    // (e.g., ISO 8601, max 40 chars); createdAt is immutable on update.
+    // Date-only fields (date, initialDate) validate YYYY-MM-DD format only.
+    //
+    // Collection: users/{userId}/accounts/{accountId}
+    // Document ID: accountId
+    // Fields:
+    //   - id: string (optional, 0..100 chars)
+    //   - name: string (required, 1..80 chars)
+    //   - type: string (required, enum: 'bank' | 'digital' | 'cash')
+    //   - color: string (required, 1..30 chars)
+    //   - initialBalance: number (required, finite -1e12..1e12)
+    //   - initialDate: string (required, 10 chars YYYY-MM-DD)
+    //   - active: bool (required)
+    //   - order: number (required, finite >= 0)
+    //   - createdAt: string (required, 1..40 chars, immutable on update)
+    //   - updatedAt: string (required, 1..40 chars)
+    //
+    // Collection: users/{userId}/transactions/{transactionId}
+    // Document ID: transactionId
+    // Fields:
+    //   - id: string (optional, 0..100 chars)
+    //   - type: string (required, enum: 'income' | 'expense' | 'transfer' |
+    //       'reserve_deposit' | 'reserve_withdraw' | 'reserve_yield')
+    //   - description: string (required, 1..200 chars)
+    //   - category: string (required, 0..100 chars)
+    //   - date: string (required, 10 chars YYYY-MM-DD)
+    //   - amount: number (required, finite > 0 and <= 1e12)
+    //   - status: string (required, enum: 'paid' | 'pending')
+    //   - accountId: string | null (optional, 0..100 chars)
+    //   - toAccountId: string | null (optional, 0..100 chars)
+    //   - reserveId: string | null (optional, 0..100 chars)
+    //   - paymentMethod: string | null (optional, 0..40 chars)
+    //   - installment: string | null (optional, 0..20 chars)
+    //   - installmentGroupId: string | null (optional, 0..100 chars)
+    //   - settlementId: string | null (optional, 0..100 chars)
+    //   - notes: string | null (optional, 0..500 chars)
+    //   - createdAt: string (required, 1..40 chars, immutable on update)
+    //   - updatedAt: string (required, 1..40 chars)
+    //
+    // Collection: users/{userId}/reserves/{reserveId}
+    // Document ID: reserveId
+    // Fields:
+    //   - id: string (optional, 0..100 chars)
+    //   - name: string (required, 1..80 chars)
+    //   - institution: string (required, 0..80 chars)
+    //   - type: string (required, enum: 'emergency' | 'piggybank' | 'investment' | 'other')
+    //   - initialBalance: number (required, finite >= 0 and <= 1e12)
+    //   - goalAmount: number | null (optional, finite >= 0 and <= 1e12)
+    //   - color: string (required, 1..30 chars)
+    //   - active: bool (required)
+    //   - createdAt: string (required, 1..40 chars, immutable on update)
+    //   - updatedAt: string (required, 1..40 chars)
+    //
+    // Collection: users/{userId}/settlements/{settlementId}
+    // Document ID: settlementId
+    // Fields:
+    //   - id: string (optional, 0..100 chars)
+    //   - personName: string (required, 1..100 chars)
+    //   - direction: string (required, enum: 'receivable' | 'payable')
+    //   - description: string (required, 1..200 chars)
+    //   - originalAmount: number (required, finite > 0 and <= 1e12)
+    //   - date: string (required, 10 chars YYYY-MM-DD)
+    //   - dueDate: string | null (optional, 0..20 chars)
+    //   - notes: string | null (optional, 0..500 chars)
+    //   - archived: bool (required)
+    //   - createdAt: string (required, 1..40 chars, immutable on update)
+    //   - updatedAt: string (required, 1..40 chars)
+    //
+    // Collection: users/{userId}/settings/{settingId}
+    // Document ID: settingId
+    // Fields:
+    //   - householdName: string (optional, 0..100 chars)
+    //   - customIncomeCategories: list<string> (optional, size <= 50, total chars <= 5050)
+    //   - customExpenseCategories: list<string> (optional, size <= 50, total chars <= 5050)
+    //   - initialized: bool (optional)
+    //   - updatedAt: string (required, 1..40 chars)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the request is from an authenticated user
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the authenticated user owns the path under users/{userId}
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Enforce strict schema: no extraneous fields allowed
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    // Ensure all required fields exist
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    // Ensure specified immutable fields are unchanged on update
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // Validate required string within inclusive length bounds
+    function isValidString(val, minLen, maxLen) {
+      return val is string &&
+        val.size() >= minLen &&
+        val.size() <= maxLen;
+    }
+
+    // Validate optional (non-null) string field
+    function isValidOptionalString(data, field, minLen, maxLen) {
+      return !(field in data) ||
+        isValidString(data[field], minLen, maxLen);
+    }
+
+    // Validate optional or nullable string field
+    function isValidOptionalNullableString(data, field, minLen, maxLen) {
+      return !(field in data) ||
+        data[field] == null ||
+        isValidString(data[field], minLen, maxLen);
+    }
+
+    // Validate YYYY-MM-DD date string format (format-only check; does not validate leap years/day-of-month)
+    function isValidDateOnly(val) {
+      return val is string &&
+        val.size() == 10 &&
+        val.matches('^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$');
+    }
+
+    // Validate finite number within inclusive [minVal, maxVal] (rejects NaN and +/-Infinity)
+    function isValidNumberRange(val, minVal, maxVal) {
+      return val is number &&
+        val >= minVal &&
+        val <= maxVal;
+    }
+
+    // Validate strictly positive finite number within (0, maxVal] (rejects NaN and +/-Infinity)
+    function isValidPositiveNumber(val, maxVal) {
+      return val is number &&
+        val > 0 &&
+        val <= maxVal;
+    }
+
+    // Validate optional or nullable finite number within inclusive [minVal, maxVal]
+    function isValidOptionalNullableNumberRange(data, field, minVal, maxVal) {
+      return !(field in data) ||
+        data[field] == null ||
+        isValidNumberRange(data[field], minVal, maxVal);
+    }
+
+    // Validate optional boolean field
+    function isValidOptionalBool(data, field) {
+      return !(field in data) || data[field] is bool;
+    }
+
+    // Validate optional list of strings with item count and total payload bounds
+    // Using join('|') verifies all elements are strings and prevents 1MB string DoS inside arrays
+    function isValidOptionalStringList(data, field, maxItems, maxTotalChars) {
+      return !(field in data) ||
+        (data[field] is list &&
+         data[field].size() <= maxItems &&
+         (data[field].size() == 0 ||
+          (data[field].join('|') is string &&
+           data[field].join('|').size() <= maxTotalChars)));
+    }
+
+    // ===============================================================
+    // Domain Validators (Used on BOTH create and update)
+    // ===============================================================
+
+    function isValidAccount(data) {
+      return hasOnlyAllowedFields(data, [
+          'id', 'name', 'type', 'color', 'initialBalance',
+          'initialDate', 'active', 'order', 'createdAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields(data, [
+          'name', 'type', 'color', 'initialBalance',
+          'initialDate', 'active', 'order', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidOptionalString(data, 'id', 0, 100) &&
+        isValidString(data.name, 1, 80) &&
+        data.type is string &&
+        data.type in ['bank', 'digital', 'cash'] &&
+        isValidString(data.color, 1, 30) &&
+        isValidNumberRange(data.initialBalance, -1000000000000, 1000000000000) &&
+        isValidDateOnly(data.initialDate) &&
+        data.active is bool &&
+        isValidNumberRange(data.order, 0, 9007199254740991) &&
+        isValidString(data.createdAt, 1, 40) &&
+        isValidString(data.updatedAt, 1, 40);
+    }
+
+    function isValidTransaction(data) {
+      return hasOnlyAllowedFields(data, [
+          'id', 'type', 'description', 'category', 'date', 'amount', 'status',
+          'accountId', 'toAccountId', 'reserveId', 'paymentMethod',
+          'installment', 'installmentGroupId', 'settlementId', 'notes',
+          'createdAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields(data, [
+          'type', 'description', 'category', 'date', 'amount', 'status',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidOptionalString(data, 'id', 0, 100) &&
+        data.type is string &&
+        data.type in [
+          'income', 'expense', 'transfer',
+          'reserve_deposit', 'reserve_withdraw', 'reserve_yield'
+        ] &&
+        isValidString(data.description, 1, 200) &&
+        isValidString(data.category, 0, 100) &&
+        isValidDateOnly(data.date) &&
+        isValidPositiveNumber(data.amount, 1000000000000) &&
+        data.status is string &&
+        data.status in ['paid', 'pending'] &&
+        isValidOptionalNullableString(data, 'accountId', 0, 100) &&
+        isValidOptionalNullableString(data, 'toAccountId', 0, 100) &&
+        isValidOptionalNullableString(data, 'reserveId', 0, 100) &&
+        isValidOptionalNullableString(data, 'paymentMethod', 0, 40) &&
+        isValidOptionalNullableString(data, 'installment', 0, 20) &&
+        isValidOptionalNullableString(data, 'installmentGroupId', 0, 100) &&
+        isValidOptionalNullableString(data, 'settlementId', 0, 100) &&
+        isValidOptionalNullableString(data, 'notes', 0, 500) &&
+        isValidString(data.createdAt, 1, 40) &&
+        isValidString(data.updatedAt, 1, 40);
+    }
+
+    function isValidReserve(data) {
+      return hasOnlyAllowedFields(data, [
+          'id', 'name', 'institution', 'type', 'initialBalance',
+          'goalAmount', 'color', 'active', 'createdAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields(data, [
+          'name', 'institution', 'type', 'initialBalance',
+          'color', 'active', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidOptionalString(data, 'id', 0, 100) &&
+        isValidString(data.name, 1, 80) &&
+        isValidString(data.institution, 0, 80) &&
+        data.type is string &&
+        data.type in ['emergency', 'piggybank', 'investment', 'other'] &&
+        isValidNumberRange(data.initialBalance, 0, 1000000000000) &&
+        isValidOptionalNullableNumberRange(data, 'goalAmount', 0, 1000000000000) &&
+        isValidString(data.color, 1, 30) &&
+        data.active is bool &&
+        isValidString(data.createdAt, 1, 40) &&
+        isValidString(data.updatedAt, 1, 40);
+    }
+
+    function isValidSettlement(data) {
+      return hasOnlyAllowedFields(data, [
+          'id', 'personName', 'direction', 'description', 'originalAmount',
+          'date', 'dueDate', 'notes', 'archived', 'createdAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields(data, [
+          'personName', 'direction', 'description', 'originalAmount',
+          'date', 'archived', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidOptionalString(data, 'id', 0, 100) &&
+        isValidString(data.personName, 1, 100) &&
+        data.direction is string &&
+        data.direction in ['receivable', 'payable'] &&
+        isValidString(data.description, 1, 200) &&
+        isValidPositiveNumber(data.originalAmount, 1000000000000) &&
+        isValidDateOnly(data.date) &&
+        isValidOptionalNullableString(data, 'dueDate', 0, 20) &&
+        isValidOptionalNullableString(data, 'notes', 0, 500) &&
+        data.archived is bool &&
+        isValidString(data.createdAt, 1, 40) &&
+        isValidString(data.updatedAt, 1, 40);
+    }
+
+    function isValidSettings(data) {
+      return hasOnlyAllowedFields(data, [
+          'householdName', 'customIncomeCategories',
+          'customExpenseCategories', 'initialized', 'updatedAt'
+        ]) &&
+        hasRequiredFields(data, ['updatedAt']) &&
+        isValidOptionalString(data, 'householdName', 0, 100) &&
+        isValidOptionalStringList(data, 'customIncomeCategories', 50, 5050) &&
+        isValidOptionalStringList(data, 'customExpenseCategories', 50, 5050) &&
+        isValidOptionalBool(data, 'initialized') &&
+        isValidString(data.updatedAt, 1, 40);
+    }
+
+    // ===============================================================
+    // Per-User Isolated Subcollections
+    // ===============================================================
+
+    match /users/{userId} {
+
+      match /accounts/{accountId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+          isValidAccount(request.resource.data);
+        allow update: if isOwner(userId) &&
+          isValidAccount(request.resource.data) &&
+          areImmutableFieldsUnchanged(['createdAt']);
+        allow delete: if isOwner(userId);
+      }
+
+      match /transactions/{transactionId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+          isValidTransaction(request.resource.data);
+        allow update: if isOwner(userId) &&
+          isValidTransaction(request.resource.data) &&
+          areImmutableFieldsUnchanged(['createdAt']);
+        allow delete: if isOwner(userId);
+      }
+
+      match /reserves/{reserveId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+          isValidReserve(request.resource.data);
+        allow update: if isOwner(userId) &&
+          isValidReserve(request.resource.data) &&
+          areImmutableFieldsUnchanged(['createdAt']);
+        allow delete: if isOwner(userId);
+      }
+
+      match /settlements/{settlementId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+          isValidSettlement(request.resource.data);
+        allow update: if isOwner(userId) &&
+          isValidSettlement(request.resource.data) &&
+          areImmutableFieldsUnchanged(['createdAt']);
+        allow delete: if isOwner(userId);
+      }
+
+      match /settings/{settingId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+          isValidSettings(request.resource.data);
+        allow update: if isOwner(userId) &&
+          isValidSettings(request.resource.data);
+        allow delete: if isOwner(userId);
+      }
+    }
+
+    // ===============================================================
+    // Default Deny All Other Paths
+    // ===============================================================
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

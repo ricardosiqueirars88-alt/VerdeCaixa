@@ -1,0 +1,63 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+:root {
+  --bg-page: #f5f7f6;
+  --bg-surface: #ffffff;
+  --bg-subtle: #eef2f0;
+  --border-subtle: #e2e8e5;
+  --text-primary: #09090b;
+  --text-secondary: #52525b;
+  --brand-deep: #064e3b;
+  --brand-mid: #047857;
+  --brand-accent: #10b981;
+}
+
+.dark {
+  --bg-page: #080a09;
+  --bg-surface: #111513;
+  --bg-subtle: #181e1b;
+  --border-subtle: #222b26;
+  --text-primary: #fafafa;
+  --text-secondary: #a1a1aa;
+  --brand-deep: #064e3b;
+  --brand-mid: #059669;
+  --brand-accent: #34d399;
+}
+
+html,
+body {
+  background-color: var(--bg-page);
+  color: var(--text-primary);
+  font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Scrollbar discreta */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(113, 113, 122, 0.35);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(6, 78, 59, 0.65);
+}

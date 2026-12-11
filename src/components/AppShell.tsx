@@ -11,8 +11,10 @@ import {
   FileBarChart2,
   Handshake,
   LayoutDashboard,
+  Mic,
   Moon,
   Plus,
+  Sparkles,
   Sun,
   Wallet,
 } from 'lucide-react';
@@ -33,6 +35,7 @@ import { SettlementsView } from './SettlementsView';
 import { ReportsView } from './ReportsView';
 import { TransactionModal } from './TransactionModal';
 import { AuthModal } from './AuthModal';
+import { VoiceGeminiModal } from './VoiceGeminiModal';
 
 const NAV_ITEMS: Array<{
   id: ActiveTab;
@@ -62,6 +65,7 @@ export function AppShell() {
   const [txDefaultType, setTxDefaultType] = useState<'income' | 'expense' | 'transfer'>('expense');
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [voiceModalOpen, setVoiceModalOpen] = useState(false);
   const [monthPickerOpen, setMonthPickerOpen] = useState(false);
 
   const [selectedYear, selectedMonth] = selectedYearMonth.split('-').map(Number);
@@ -95,13 +99,21 @@ export function AppShell() {
           </div>
         </div>
 
-        <div className="p-4">
+        <div className="p-4 space-y-2">
           <button
             type="button"
             onClick={() => openNewTx('expense')}
             className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#064E3B] hover:bg-[#047857] py-2.5 px-4 text-sm font-bold text-white shadow-sm transition cursor-pointer"
           >
             <Plus className="h-4 w-4" /> Novo Lançamento
+          </button>
+          <button
+            type="button"
+            onClick={() => setVoiceModalOpen(true)}
+            className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/10 hover:bg-emerald-500/20 py-2 px-4 text-xs font-bold text-emerald-300 transition cursor-pointer"
+          >
+            <Mic className="h-3.5 w-3.5" /> Falar com Gemini
+            <Sparkles className="h-3 w-3" />
           </button>
         </div>
 
@@ -274,8 +286,18 @@ export function AppShell() {
             ) : null}
           </div>
 
-          {/* Controles Direita: Tema + Conta */}
+          {/* Controles Direita: Gemini Voz + Tema + Conta */}
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setVoiceModalOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#064E3B] hover:bg-[#047857] px-3 py-2 text-xs font-bold text-white shadow-xs transition cursor-pointer"
+              title="Falar com Gemini para lançar por voz"
+            >
+              <Mic className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Voz Gemini</span>
+            </button>
+
             <button
               type="button"
               onClick={toggleTheme}
@@ -331,15 +353,26 @@ export function AppShell() {
         </main>
       </div>
 
-      {/* === MOBILE FAB (+) === */}
-      <button
-        type="button"
-        onClick={() => openNewTx('expense')}
-        className="lg:hidden fixed right-4 bottom-20 z-40 flex h-13 w-13 items-center justify-center rounded-2xl bg-[#064E3B] hover:bg-[#047857] text-white shadow-xl border border-emerald-500/30 cursor-pointer"
-        aria-label="Novo lançamento"
-      >
-        <Plus className="h-6 w-6" />
-      </button>
+      {/* === MOBILE FABs (Voz Gemini + Novo Lançamento) === */}
+      <div className="lg:hidden fixed right-4 bottom-20 z-40 flex flex-col items-center gap-2.5">
+        <button
+          type="button"
+          onClick={() => setVoiceModalOpen(true)}
+          className="flex h-12 w-12 items-center justify-center rounded-2xl bg-zinc-950 dark:bg-emerald-500 text-emerald-400 dark:text-zinc-950 shadow-xl border border-emerald-500/40 cursor-pointer"
+          aria-label="Lançar por voz com Gemini"
+          title="Lançar por voz com Gemini"
+        >
+          <Mic className="h-5 w-5" />
+        </button>
+        <button
+          type="button"
+          onClick={() => openNewTx('expense')}
+          className="flex h-13 w-13 items-center justify-center rounded-2xl bg-[#064E3B] hover:bg-[#047857] text-white shadow-xl border border-emerald-500/30 cursor-pointer"
+          aria-label="Novo lançamento"
+        >
+          <Plus className="h-6 w-6" />
+        </button>
+      </div>
 
       {/* === MOBILE BOTTOM NAVIGATION === */}
       <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 border-t border-zinc-200 dark:border-[#1e2622] bg-white/95 dark:bg-[#0d110f]/95 backdrop-blur-md px-1 py-1.5">
@@ -379,6 +412,7 @@ export function AppShell() {
       />
 
       <AuthModal open={authModalOpen} onClose={() => setAuthModalOpen(false)} />
+      <VoiceGeminiModal open={voiceModalOpen} onClose={() => setVoiceModalOpen(false)} />
     </div>
   );
 }

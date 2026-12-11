@@ -14,6 +14,7 @@ import {
   Mic,
   Moon,
   Plus,
+  ReceiptText,
   Sparkles,
   Sun,
   Wallet,
@@ -36,7 +37,7 @@ import { ReportsView } from './ReportsView';
 import { TransactionModal } from './TransactionModal';
 import { AuthModal } from './AuthModal';
 import { LoginScreen } from './LoginScreen';
-import { VoiceGeminiModal } from './VoiceGeminiModal';
+import { GeminiAssistantMode, VoiceGeminiModal } from './VoiceGeminiModal';
 
 const NAV_ITEMS: Array<{
   id: ActiveTab;
@@ -68,7 +69,13 @@ export function AppShell() {
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [voiceModalOpen, setVoiceModalOpen] = useState(false);
+  const [geminiInitialMode, setGeminiInitialMode] = useState<GeminiAssistantMode>('voice');
   const [monthPickerOpen, setMonthPickerOpen] = useState(false);
+
+  const openGeminiModal = (targetMode: GeminiAssistantMode) => {
+    setGeminiInitialMode(targetMode);
+    setVoiceModalOpen(true);
+  };
 
   const [selectedYear, selectedMonth] = selectedYearMonth.split('-').map(Number);
 
@@ -115,11 +122,18 @@ export function AppShell() {
           </button>
           <button
             type="button"
-            onClick={() => setVoiceModalOpen(true)}
-            className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/10 hover:bg-emerald-500/20 py-2 px-4 text-xs font-bold text-emerald-300 transition cursor-pointer"
+            onClick={() => openGeminiModal('receipt')}
+            className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/15 hover:bg-emerald-500/25 py-2 px-4 text-xs font-bold text-emerald-200 transition cursor-pointer"
           >
-            <Mic className="h-3.5 w-3.5" /> Falar com Gemini
-            <Sparkles className="h-3 w-3" />
+            <ReceiptText className="h-3.5 w-3.5" /> Importar Comprovante PIX
+          </button>
+          <button
+            type="button"
+            onClick={() => openGeminiModal('voice')}
+            className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 py-2 px-4 text-xs font-bold text-zinc-200 transition cursor-pointer"
+          >
+            <Mic className="h-3.5 w-3.5 text-emerald-400" /> Falar com Gemini
+            <Sparkles className="h-3 w-3 text-emerald-400" />
           </button>
         </div>
 
@@ -292,11 +306,21 @@ export function AppShell() {
             ) : null}
           </div>
 
-          {/* Controles Direita: Gemini Voz + Tema + Conta */}
+          {/* Controles Direita: Comprovante PIX + Gemini Voz + Tema + Conta */}
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => setVoiceModalOpen(true)}
+              onClick={() => openGeminiModal('receipt')}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-700/30 bg-emerald-500/10 hover:bg-emerald-500/20 px-3 py-2 text-xs font-bold text-emerald-800 dark:text-emerald-300 transition cursor-pointer"
+              title="Importar comprovante PIX, boleto ou foto para lançar automaticamente"
+            >
+              <ReceiptText className="h-3.5 w-3.5" />
+              <span className="hidden md:inline">Comprovante PIX</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => openGeminiModal('voice')}
               className="inline-flex items-center gap-1.5 rounded-xl bg-[#064E3B] hover:bg-[#047857] px-3 py-2 text-xs font-bold text-white shadow-xs transition cursor-pointer"
               title="Falar com Gemini para lançar por voz"
             >
@@ -359,11 +383,20 @@ export function AppShell() {
         </main>
       </div>
 
-      {/* === MOBILE FABs (Voz Gemini + Novo Lançamento) === */}
+      {/* === MOBILE FABs (Comprovante PIX + Voz Gemini + Novo Lançamento) === */}
       <div className="lg:hidden fixed right-4 bottom-20 z-40 flex flex-col items-center gap-2.5">
         <button
           type="button"
-          onClick={() => setVoiceModalOpen(true)}
+          onClick={() => openGeminiModal('receipt')}
+          className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white dark:bg-[#111513] text-[#064E3B] dark:text-emerald-400 shadow-lg border border-emerald-700/35 cursor-pointer"
+          aria-label="Importar comprovante PIX"
+          title="Importar comprovante PIX"
+        >
+          <ReceiptText className="h-5 w-5" />
+        </button>
+        <button
+          type="button"
+          onClick={() => openGeminiModal('voice')}
           className="flex h-12 w-12 items-center justify-center rounded-2xl bg-zinc-950 dark:bg-emerald-500 text-emerald-400 dark:text-zinc-950 shadow-xl border border-emerald-500/40 cursor-pointer"
           aria-label="Lançar por voz com Gemini"
           title="Lançar por voz com Gemini"
@@ -418,7 +451,11 @@ export function AppShell() {
       />
 
       <AuthModal open={authModalOpen} onClose={() => setAuthModalOpen(false)} />
-      <VoiceGeminiModal open={voiceModalOpen} onClose={() => setVoiceModalOpen(false)} />
+      <VoiceGeminiModal
+        open={voiceModalOpen}
+        onClose={() => setVoiceModalOpen(false)}
+        initialMode={geminiInitialMode}
+      />
     </div>
   );
 }

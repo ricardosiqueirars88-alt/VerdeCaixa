@@ -1,6 +1,18 @@
 import { NextResponse } from 'next/server';
-import { generateText, Output } from 'ai';
+import { generateText, Output, type LanguageModel } from 'ai';
+import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { z } from 'zod';
+
+function resolveModel(): { model: LanguageModel; label: string } {
+  const geminiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_GENERATIVE_AI_API_KEY;
+  if (geminiKey) {
+    const google = createGoogleGenerativeAI({ apiKey: geminiKey });
+    const modelId = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+    return { model: google(modelId), label: `google-direct/${modelId}` };
+  }
+  const gatewayModel = process.env.AI_GATEWAY_MODEL || 'google/gemini-2.5-flash';
+  return { model: gatewayModel, label: gatewayModel };
+}
 
 export const maxDuration = 30;
 
@@ -167,7 +179,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const model = process.env.AI_GATEWAY_MODEL || 'google/gemini-2.5-flash';
+    const { model, label: modelLabel } = resolveModel();
 
     const accountsContext = accounts
       .map((a) => `- id: "${a.id}" | nome: "${a.name}" | tipo: "${a.type}"`)
@@ -346,13 +358,20 @@ REGRAS IMPORTANTES:
       transcript: output.transcript,
       assistantNote: output.assistantNote,
       transactions: sanitizedTransactions,
-      model,
+      model: modelLabel,
     });
   } catch (err) {
     const rawMsg = err instanceof Error ? err.message : String(err);
     const lower = rawMsg.toLowerCase();
 
-    if (lower.includes('customer_verification_required')) {
+    if (lower.includes('api key not valid') || lower.includes('api_key_invalid')) {
+      return NextResponse.json(
+        { error: 'A chave GEMINI_API_KEY configurada na Vercel é inválida. Gere uma nova em aistudio.google.com/apikey.' },
+        { status: 401 }
+      );
+    }
+
+    if (lower.includes('customer_verification_required') || lower.includes('add a credit card')) {
       return NextResponse.json(
         {
           error:

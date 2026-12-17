@@ -102,18 +102,13 @@ export function AppShell() {
     <div className="min-h-screen flex flex-col lg:flex-row">
       {/* === DESKTOP SIDEBAR (Preto + Verde Escuro) === */}
       <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 bg-[#090c0b] text-white border-r border-emerald-950/60">
-        <div className="flex h-16 items-center gap-2.5 px-5 border-b border-white/10">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#064E3B] to-[#10B981] text-white font-black text-base shadow-sm">
-            V
-          </div>
-          <div>
-            <span className="block text-sm font-extrabold tracking-tight text-white">
-              VerdeCaixa
-            </span>
-            <span className="block text-[10px] font-medium uppercase tracking-wider text-emerald-400">
-              Fluxo Pessoal & Familiar
-            </span>
-          </div>
+        <div className="flex flex-col items-center justify-center px-5 py-4 border-b border-white/10">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/logo-familia-dark.png"
+            alt="Fluxo de Caixa — Família Fuzita Siqueira (Ricardo & Ana)"
+            className="h-24 w-auto object-contain select-none"
+          />
         </div>
 
         <div className="p-4 space-y-2">
@@ -207,12 +202,12 @@ export function AppShell() {
         <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-2 border-b border-zinc-200/80 dark:border-[#1e2622] bg-white/90 dark:bg-[#0d110f]/90 backdrop-blur-md px-4 sm:px-6">
           {/* Logo Mobile */}
           <div className="flex items-center gap-2 lg:hidden">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#064E3B] text-white font-black text-sm">
-              V
-            </div>
-            <span className="font-extrabold text-sm tracking-tight text-zinc-950 dark:text-white hidden xs:inline">
-              VerdeCaixa
-            </span>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={theme === 'dark' ? '/logo-familia-dark.png' : '/logo-familia-light.png'}
+              alt="Família Fuzita Siqueira"
+              className="h-10 w-auto object-contain select-none"
+            />
           </div>
 
           {/* Seletor de Mês / Ano */}

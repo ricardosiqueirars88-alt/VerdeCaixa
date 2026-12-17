@@ -4,9 +4,12 @@ import { ThemeProvider } from '@/context/ThemeContext';
 import { FinanceProvider } from '@/context/FinanceContext';
 
 export const metadata: Metadata = {
-  title: 'VerdeCaixa — Gestão de Fluxo de Caixa Pessoal e Familiar',
+  title: 'Família Fuzita Siqueira — Fluxo de Caixa',
   description:
     'Controle financeiro multi-contas pessoal e familiar com transporte automático de saldo mensal, reservas, acertos com terceiros e relatórios em Excel/CSV.',
+  icons: {
+    icon: '/logo-familia-light.png',
+  },
 };
 
 export const viewport: Viewport = {

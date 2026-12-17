@@ -109,18 +109,7 @@ export function LoginScreen() {
   return (
     <div className="min-h-screen flex flex-col justify-between bg-zinc-50 dark:bg-[#090c0b] text-zinc-950 dark:text-white px-4 py-8">
       {/* Topo discreto com alternador de tema */}
-      <div className="mx-auto flex w-full max-w-md items-center justify-between">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#064E3B] to-[#10B981] text-white font-black text-base shadow-sm">
-            V
-          </div>
-          <div>
-            <span className="block text-sm font-extrabold tracking-tight">VerdeCaixa</span>
-            <span className="block text-[10px] font-medium uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
-              Cofre Familiar Protegido
-            </span>
-          </div>
-        </div>
+      <div className="mx-auto flex w-full max-w-md items-center justify-end">
         <button
           type="button"
           onClick={toggleTheme}
@@ -133,7 +122,15 @@ export function LoginScreen() {
       </div>
 
       {/* Card principal */}
-      <main className="mx-auto my-8 w-full max-w-md">
+      <main className="mx-auto my-6 w-full max-w-md space-y-5">
+        <div className="flex justify-center">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={theme === 'dark' ? '/logo-familia-dark.png' : '/logo-familia-light.png'}
+            alt="Fluxo de Caixa — Família Fuzita Siqueira (Ricardo & Ana)"
+            className="h-36 sm:h-40 w-auto object-contain select-none"
+          />
+        </div>
         <div className="rounded-2xl border border-zinc-200/90 dark:border-[#1e2622] bg-white dark:bg-[#111513] p-6 sm:p-7 shadow-xl">
           {authStatus === 'loading' ? (
             <div className="py-12 text-center space-y-3">

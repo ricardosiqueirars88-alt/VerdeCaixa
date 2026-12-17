@@ -8,9 +8,12 @@ import {
   ChevronRight,
   Cloud,
   CloudOff,
+  Eye,
+  EyeOff,
   FileBarChart2,
   Handshake,
   LayoutDashboard,
+  LogOut,
   Mic,
   Moon,
   Plus,
@@ -53,7 +56,7 @@ const NAV_ITEMS: Array<{
 ];
 
 export function AppShell() {
-  const { theme, toggleTheme } = useTheme();
+  const { theme, toggleTheme, hideValues, toggleHideValues } = useTheme();
   const {
     user,
     authStatus,
@@ -61,6 +64,7 @@ export function AppShell() {
     syncError,
     selectedYearMonth,
     setSelectedYearMonth,
+    logout,
   } = useFinance();
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
@@ -185,6 +189,14 @@ export function AppShell() {
                 {syncMode === 'cloud' ? 'Sincronizado Firebase' : 'Clique para conectar nuvem'}
               </p>
             </div>
+          </button>
+          <button
+            type="button"
+            onClick={() => logout()}
+            className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-red-500/25 bg-red-500/10 hover:bg-red-500/20 px-3 py-2 text-xs font-semibold text-red-300 transition cursor-pointer"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            Sair da Conta
           </button>
         </div>
       </aside>
@@ -330,12 +342,38 @@ export function AppShell() {
 
             <button
               type="button"
+              onClick={toggleHideValues}
+              className={cn(
+                'flex h-9 w-9 items-center justify-center rounded-xl border transition cursor-pointer',
+                hideValues
+                  ? 'border-emerald-700/40 bg-emerald-500/15 text-emerald-800 dark:text-emerald-300'
+                  : 'border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#141a17] text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800'
+              )}
+              aria-label={hideValues ? 'Mostrar valores' : 'Ocultar valores'}
+              title={hideValues ? 'Mostrar valores' : 'Ocultar valores'}
+            >
+              {hideValues ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            </button>
+
+            <button
+              type="button"
               onClick={toggleTheme}
               className="flex h-9 w-9 items-center justify-center rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#141a17] text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition cursor-pointer"
               aria-label="Alternar tema claro/escuro"
               title={theme === 'dark' ? 'Mudar para tema claro' : 'Mudar para tema escuro'}
             >
               {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => logout()}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-red-500/25 bg-red-500/10 hover:bg-red-500/15 px-2.5 sm:px-3 py-2 text-xs font-semibold text-red-600 dark:text-red-400 transition cursor-pointer"
+              aria-label="Sair da conta"
+              title="Sair da conta"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Sair</span>
             </button>
 
             <button

@@ -10,6 +10,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { useFinance } from '@/context/FinanceContext';
+import { useTheme } from '@/context/ThemeContext';
 import { getMonthBounds } from '@/lib/calculations';
 import {
   exportBackupJSON,
@@ -18,10 +19,11 @@ import {
   parseImportedCSV,
   validateBackupJSON,
 } from '@/lib/export';
-import { formatCurrency, formatYearMonthLabel } from '@/lib/format';
+import { formatYearMonthLabel } from '@/lib/format';
 import { BTN_PRIMARY, BTN_SECONDARY, CARD_CLASS, cn } from './ui';
 
 export function ReportsView() {
+  const { formatMoney: formatCurrency } = useTheme();
   const {
     accounts,
     reserves,

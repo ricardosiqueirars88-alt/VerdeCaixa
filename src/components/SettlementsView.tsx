@@ -13,12 +13,14 @@ import {
   X,
 } from 'lucide-react';
 import { useFinance } from '@/context/FinanceContext';
+import { useTheme } from '@/context/ThemeContext';
 import { PaymentMethod, Settlement, SettlementDirection, TransactionStatus } from '@/types/finance';
 import { PAYMENT_METHODS } from '@/lib/constants';
-import { formatCurrency, formatDateBR, getTodayISO, parseCurrencyInput } from '@/lib/format';
+import { formatDateBR, getTodayISO, parseCurrencyInput } from '@/lib/format';
 import { BTN_PRIMARY, BTN_SECONDARY, CARD_CLASS, cn, INPUT_CLASS, SELECT_CLASS } from './ui';
 
 export function SettlementsView() {
+  const { formatMoney: formatCurrency } = useTheme();
   const {
     accounts,
     settlementsData,

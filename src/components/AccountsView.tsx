@@ -16,10 +16,10 @@ import {
   X,
 } from 'lucide-react';
 import { useFinance } from '@/context/FinanceContext';
+import { useTheme } from '@/context/ThemeContext';
 import { Account, AccountType, Reserve, ReserveType } from '@/types/finance';
 import { ACCOUNT_COLOR_OPTIONS } from '@/lib/constants';
 import {
-  formatCurrency,
   formatYearMonthLabel,
   getTodayISO,
   parseCurrencyInput,
@@ -27,6 +27,7 @@ import {
 import { BTN_PRIMARY, BTN_SECONDARY, CARD_CLASS, cn, INPUT_CLASS, SELECT_CLASS } from './ui';
 
 export function AccountsView() {
+  const { formatMoney: formatCurrency } = useTheme();
   const {
     accounts,
     selectedYearMonth,

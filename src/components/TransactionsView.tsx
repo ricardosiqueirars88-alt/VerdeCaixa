@@ -16,9 +16,10 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useFinance } from '@/context/FinanceContext';
+import { useTheme } from '@/context/ThemeContext';
 import { Transaction } from '@/types/finance';
 import { getMonthBounds } from '@/lib/calculations';
-import { formatCurrency, formatDateBR, formatYearMonthLabel } from '@/lib/format';
+import { formatDateBR, formatYearMonthLabel } from '@/lib/format';
 import { exportMonthlyCSV, exportMonthlyExcel } from '@/lib/export';
 import { BTN_PRIMARY, BTN_SECONDARY, CARD_CLASS, cn, INPUT_CLASS, SELECT_CLASS } from './ui';
 
@@ -28,6 +29,7 @@ interface TransactionsViewProps {
 }
 
 export function TransactionsView({ onOpenNewTx, onEditTx }: TransactionsViewProps) {
+  const { formatMoney: formatCurrency } = useTheme();
   const {
     accounts,
     reserves,

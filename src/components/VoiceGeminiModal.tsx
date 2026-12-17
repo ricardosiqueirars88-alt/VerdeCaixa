@@ -21,9 +21,10 @@ import {
   Zap,
 } from 'lucide-react';
 import { useFinance } from '@/context/FinanceContext';
+import { useTheme } from '@/context/ThemeContext';
 import { PaymentMethod, TransactionStatus, TransactionType } from '@/types/finance';
 import { PAYMENT_METHODS } from '@/lib/constants';
-import { formatCurrency, formatDateBR, getTodayISO, parseCurrencyInput } from '@/lib/format';
+import { formatDateBR, getTodayISO, parseCurrencyInput } from '@/lib/format';
 import { BTN_PRIMARY, BTN_SECONDARY, cn, INPUT_CLASS, SELECT_CLASS } from './ui';
 
 export type GeminiAssistantMode = 'voice' | 'receipt';
@@ -202,6 +203,7 @@ export function VoiceGeminiModal({
   onClose,
   initialMode = 'voice',
 }: VoiceGeminiModalProps) {
+  const { formatMoney: formatCurrency } = useTheme();
   const {
     accounts,
     reserves,

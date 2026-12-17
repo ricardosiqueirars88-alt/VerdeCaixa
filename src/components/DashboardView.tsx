@@ -27,10 +27,9 @@ import {
   YAxis,
 } from 'recharts';
 import { useFinance } from '@/context/FinanceContext';
+import { useTheme } from '@/context/ThemeContext';
 import { ActiveTab } from '@/types/finance';
 import {
-  formatCompactCurrency,
-  formatCurrency,
   formatDateBR,
   formatYearMonthLabel,
 } from '@/lib/format';
@@ -44,6 +43,7 @@ interface DashboardViewProps {
 }
 
 export function DashboardView({ onOpenNewTx, onNavigate }: DashboardViewProps) {
+  const { formatMoney: formatCurrency, formatCompactMoney: formatCompactCurrency } = useTheme();
   const {
     accounts,
     reserves,

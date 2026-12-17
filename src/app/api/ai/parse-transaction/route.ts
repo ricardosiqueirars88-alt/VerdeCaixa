@@ -7,7 +7,7 @@ function resolveModel(): { model: LanguageModel; label: string } {
   const geminiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_GENERATIVE_AI_API_KEY;
   if (geminiKey) {
     const google = createGoogleGenerativeAI({ apiKey: geminiKey });
-    const modelId = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+    const modelId = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
     return { model: google(modelId), label: `google-direct/${modelId}` };
   }
   const gatewayModel = process.env.AI_GATEWAY_MODEL || 'google/gemini-2.5-flash';

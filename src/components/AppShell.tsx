@@ -75,10 +75,13 @@ export function AppShell() {
   const [voiceModalOpen, setVoiceModalOpen] = useState(false);
   const [geminiInitialMode, setGeminiInitialMode] = useState<GeminiAssistantMode>('voice');
   const [monthPickerOpen, setMonthPickerOpen] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const openGeminiModal = (targetMode: GeminiAssistantMode) => {
     setGeminiInitialMode(targetMode);
     setVoiceModalOpen(true);
+    setMobileMenuOpen(false);
   };
 
   const [selectedYear, selectedMonth] = selectedYearMonth.split('-').map(Number);
@@ -100,9 +103,36 @@ export function AppShell() {
 
   return (
     <div className="min-h-screen flex flex-col lg:flex-row">
-      {/* === DESKTOP SIDEBAR (Preto + Verde Escuro) === */}
-      <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 bg-[#090c0b] text-white border-r border-emerald-950/60">
-        <div className="flex flex-col items-center justify-center px-5 py-4 border-b border-white/10">
+      {/* === OVERLAY MOBILE DO MENU LATERAL === */}
+      {mobileMenuOpen ? (
+        <div
+          className="fixed inset-0 z-40 bg-black/60 backdrop-blur-xs lg:hidden"
+          onClick={() => setMobileMenuOpen(false)}
+        />
+      ) : null}
+
+      {/* === MENU LATERAL RETRÁTIL (Desktop + Mobile Drawer) === */}
+      <aside
+        className={cn(
+          'fixed inset-y-0 left-0 z-50 flex w-64 flex-col bg-[#090c0b] text-white border-r border-emerald-950/60 transition-transform duration-200 ease-out',
+          mobileMenuOpen ? 'translate-x-0' : '-translate-x-full',
+          sidebarOpen ? 'lg:translate-x-0' : 'lg:-translate-x-full'
+        )}
+      >
+        <div className="relative flex flex-col items-center justify-center px-5 py-4 border-b border-white/10">
+          {/* Botão flecha para retrair o menu lateral */}
+          <button
+            type="button"
+            onClick={() => {
+              setSidebarOpen(false);
+              setMobileMenuOpen(false);
+            }}
+            className="absolute right-2.5 top-2.5 flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-zinc-300 hover:bg-white/15 hover:text-white transition cursor-pointer"
+            aria-label="Retrair menu lateral"
+            title="Retrair menu lateral"
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </button>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src="/logo-familia-dark.png"
@@ -114,7 +144,10 @@ export function AppShell() {
         <div className="p-4 space-y-2">
           <button
             type="button"
-            onClick={() => openNewTx('expense')}
+            onClick={() => {
+              openNewTx('expense');
+              setMobileMenuOpen(false);
+            }}
             className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#064E3B] hover:bg-[#047857] py-2.5 px-4 text-sm font-bold text-white shadow-sm transition cursor-pointer"
           >
             <Plus className="h-4 w-4" /> Novo Lançamento
@@ -136,7 +169,7 @@ export function AppShell() {
           </button>
         </div>
 
-        <nav className="flex-1 space-y-1 px-3">
+        <nav className="flex-1 space-y-1 px-3 overflow-y-auto">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -144,7 +177,10 @@ export function AppShell() {
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setActiveTab(item.id)}
+                onClick={() => {
+                  setActiveTab(item.id);
+                  setMobileMenuOpen(false);
+                }}
                 className={cn(
                   'w-full flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition cursor-pointer',
                   active
@@ -159,11 +195,14 @@ export function AppShell() {
           })}
         </nav>
 
-        {/* Rodapé Sidebar: Status Nuvem Firebase + Tema */}
+        {/* Rodapé Sidebar: Status Nuvem Firebase + Sair */}
         <div className="p-4 border-t border-white/10 space-y-2">
           <button
             type="button"
-            onClick={() => setAuthModalOpen(true)}
+            onClick={() => {
+              setAuthModalOpen(true);
+              setMobileMenuOpen(false);
+            }}
             className="w-full flex items-center gap-2.5 rounded-xl bg-white/5 hover:bg-white/10 px-3 py-2.5 text-left transition cursor-pointer"
           >
             <span
@@ -181,13 +220,16 @@ export function AppShell() {
                 {user ? user.displayName || user.email : 'Modo Local / Visitante'}
               </p>
               <p className="text-[10px] text-zinc-400">
-                {syncMode === 'cloud' ? 'Sincronizado Firebase' : 'Clique para conectar nuvem'}
+                {syncMode === 'cloud' ? 'Sincronizado na Nuvem' : 'Clique para conectar nuvem'}
               </p>
             </div>
           </button>
           <button
             type="button"
-            onClick={() => logout()}
+            onClick={() => {
+              setMobileMenuOpen(false);
+              logout();
+            }}
             className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-red-500/25 bg-red-500/10 hover:bg-red-500/20 px-3 py-2 text-xs font-semibold text-red-300 transition cursor-pointer"
           >
             <LogOut className="h-3.5 w-3.5" />
@@ -197,17 +239,54 @@ export function AppShell() {
       </aside>
 
       {/* === ÁREA PRINCIPAL === */}
-      <div className="flex-1 flex flex-col lg:pl-64 min-h-screen">
-        {/* Topbar Sticky com Seletor Mês/Ano */}
+      <div
+        className={cn(
+          'flex-1 flex flex-col min-h-screen transition-[padding] duration-200 ease-out',
+          sidebarOpen ? 'lg:pl-64' : 'lg:pl-0'
+        )}
+      >
+        {/* Topbar Sticky com Flecha do Menu + Seletor Mês/Ano + Olhinho/Tema/Sair */}
         <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-2 border-b border-zinc-200/80 dark:border-[#1e2622] bg-white/90 dark:bg-[#0d110f]/90 backdrop-blur-md px-4 sm:px-6">
-          {/* Logo Mobile */}
-          <div className="flex items-center gap-2 lg:hidden">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={theme === 'dark' ? '/logo-familia-dark.png' : '/logo-familia-light.png'}
-              alt="Família Fuzita Siqueira"
-              className="h-10 w-auto object-contain select-none"
-            />
+          {/* Esquerda: Botão Flecha para mostrar/retrair menu lateral + Logo Mobile */}
+          <div className="flex items-center gap-2">
+            {/* Flecha Mobile */}
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              className="lg:hidden flex h-9 w-9 items-center justify-center rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#141a17] text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition cursor-pointer"
+              aria-label={mobileMenuOpen ? 'Retrair menu lateral' : 'Mostrar menu lateral'}
+              title={mobileMenuOpen ? 'Retrair menu lateral' : 'Mostrar menu lateral'}
+            >
+              {mobileMenuOpen ? (
+                <ChevronLeft className="h-4 w-4" />
+              ) : (
+                <ChevronRight className="h-4 w-4" />
+              )}
+            </button>
+
+            {/* Flecha Desktop (aparece quando o menu está retraído) */}
+            {!sidebarOpen ? (
+              <button
+                type="button"
+                onClick={() => setSidebarOpen(true)}
+                className="hidden lg:inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#141a17] px-2.5 py-2 text-xs font-semibold text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition cursor-pointer"
+                aria-label="Mostrar menu lateral"
+                title="Mostrar menu lateral"
+              >
+                <ChevronRight className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
+                <span>Menu</span>
+              </button>
+            ) : null}
+
+            {/* Logo Mobile */}
+            <div className="flex items-center lg:hidden">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={theme === 'dark' ? '/logo-familia-dark.png' : '/logo-familia-light.png'}
+                alt="Família Fuzita Siqueira"
+                className="h-10 w-auto object-contain select-none"
+              />
+            </div>
           </div>
 
           {/* Seletor de Mês / Ano */}
@@ -313,28 +392,8 @@ export function AppShell() {
             ) : null}
           </div>
 
-          {/* Controles Direita: Comprovante PIX + Gemini Voz + Tema + Conta */}
+          {/* Controles Direita: Olhinho + Tema + Sair */}
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => openGeminiModal('receipt')}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-700/30 bg-emerald-500/10 hover:bg-emerald-500/20 px-3 py-2 text-xs font-bold text-emerald-800 dark:text-emerald-300 transition cursor-pointer"
-              title="Importar comprovante PIX, boleto ou foto para lançar automaticamente"
-            >
-              <ReceiptText className="h-3.5 w-3.5" />
-              <span className="hidden md:inline">Comprovante PIX</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => openGeminiModal('voice')}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#064E3B] hover:bg-[#047857] px-3 py-2 text-xs font-bold text-white shadow-xs transition cursor-pointer"
-              title="Falar com Gemini para lançar por voz"
-            >
-              <Mic className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Voz Gemini</span>
-            </button>
-
             <button
               type="button"
               onClick={toggleHideValues}
@@ -369,26 +428,6 @@ export function AppShell() {
             >
               <LogOut className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Sair</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setAuthModalOpen(true)}
-              className={cn(
-                'inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition cursor-pointer',
-                syncMode === 'cloud'
-                  ? 'border-emerald-700/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300'
-                  : 'border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#141a17] text-zinc-700 dark:text-zinc-200'
-              )}
-            >
-              {syncMode === 'cloud' ? (
-                <Cloud className="h-3.5 w-3.5" />
-              ) : (
-                <CloudOff className="h-3.5 w-3.5" />
-              )}
-              <span className="hidden sm:inline">
-                {syncMode === 'cloud' ? 'Nuvem' : 'Local'}
-              </span>
             </button>
           </div>
         </header>

@@ -286,48 +286,50 @@ export function AccountsView() {
 
         {/* Card Consolidado Saldo Total Geral + Patrimônio */}
         <div className="rounded-2xl bg-gradient-to-br from-[#064E3B] via-[#043629] to-[#09090B] p-5 sm:p-6 text-white shadow-lg border border-emerald-800/40 space-y-5">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
-            <div>
+          <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-5">
+            <div className="min-w-0">
               <div className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-emerald-200">
                 <Wallet className="h-3.5 w-3.5" /> Saldo Total Geral (Todas as Contas)
               </div>
-              <p className="mt-3 text-3xl sm:text-4xl font-extrabold tabular-nums tracking-tight">
+              <p className="mt-3 text-3xl sm:text-4xl font-extrabold tabular-nums tracking-tight whitespace-nowrap">
                 {formatCurrency(kpis.totalAccountsBalance)}
               </p>
               <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-emerald-100/75">
-                <span>
+                <span className="whitespace-nowrap">
                   Previsto (com pendentes):{' '}
                   <strong className="text-white">{formatCurrency(kpis.totalAccountsProjected)}</strong>
                 </span>
-                <span>
+                <span className="whitespace-nowrap">
                   Patrimônio Total (Contas + Cofrinhos):{' '}
                   <strong className="text-emerald-300">{formatCurrency(kpis.netWorth)}</strong>
                 </span>
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-3 sm:gap-5 rounded-xl bg-black/25 p-3.5 sm:p-4 border border-white/10">
-              <div>
-                <p className="text-[11px] uppercase tracking-wider text-emerald-200/70">
+            <div className="flex flex-wrap sm:flex-nowrap items-stretch gap-x-6 gap-y-3 rounded-xl bg-black/25 px-4 py-3.5 sm:px-5 sm:py-4 border border-white/10">
+              <div className="min-w-[110px]">
+                <p className="text-[11px] uppercase tracking-wider text-emerald-200/70 whitespace-nowrap">
                   Saldo Anterior
                 </p>
-                <p className="mt-1 text-sm sm:text-base font-bold tabular-nums">
+                <p className="mt-1 text-sm sm:text-base font-bold tabular-nums whitespace-nowrap">
                   {formatCurrency(kpis.totalAccountsPrevious)}
                 </p>
               </div>
-              <div>
-                <p className="text-[11px] uppercase tracking-wider text-emerald-200/70">
+              <div className="hidden sm:block w-px bg-white/10" />
+              <div className="min-w-[115px]">
+                <p className="text-[11px] uppercase tracking-wider text-emerald-200/70 whitespace-nowrap">
                   Entradas Mês
                 </p>
-                <p className="mt-1 text-sm sm:text-base font-bold tabular-nums text-emerald-300">
+                <p className="mt-1 text-sm sm:text-base font-bold tabular-nums text-emerald-300 whitespace-nowrap">
                   +{formatCurrency(totalMonthIn)}
                 </p>
               </div>
-              <div>
-                <p className="text-[11px] uppercase tracking-wider text-emerald-200/70">
+              <div className="hidden sm:block w-px bg-white/10" />
+              <div className="min-w-[115px]">
+                <p className="text-[11px] uppercase tracking-wider text-emerald-200/70 whitespace-nowrap">
                   Saídas Mês
                 </p>
-                <p className="mt-1 text-sm sm:text-base font-bold tabular-nums text-zinc-200">
+                <p className="mt-1 text-sm sm:text-base font-bold tabular-nums text-zinc-200 whitespace-nowrap">
                   -{formatCurrency(totalMonthOut)}
                 </p>
               </div>
@@ -540,22 +542,22 @@ export function AccountsView() {
                     </div>
 
                     {/* Detalhamento: Saldo Inicial + Entradas - Saídas */}
-                    <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-zinc-50 dark:bg-[#0b0e0d] p-2.5 text-[11px] border border-zinc-100 dark:border-zinc-800/70">
-                      <div>
+                    <div className="grid grid-cols-3 gap-2 rounded-xl bg-zinc-50 dark:bg-[#0b0e0d] p-2.5 text-[11px] border border-zinc-100 dark:border-zinc-800/70">
+                      <div className="min-w-0">
                         <span className="block text-zinc-400">Inicial</span>
-                        <span className="font-semibold tabular-nums text-zinc-700 dark:text-zinc-300">
+                        <span className="block truncate font-semibold tabular-nums text-zinc-700 dark:text-zinc-300 whitespace-nowrap">
                           {formatCurrency(item.previousBalance)}
                         </span>
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <span className="block text-zinc-400">Entradas</span>
-                        <span className="font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
+                        <span className="block truncate font-semibold tabular-nums text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
                           +{formatCurrency(item.monthInflows)}
                         </span>
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <span className="block text-zinc-400">Saídas</span>
-                        <span className="font-semibold tabular-nums text-zinc-800 dark:text-zinc-200">
+                        <span className="block truncate font-semibold tabular-nums text-zinc-800 dark:text-zinc-200 whitespace-nowrap">
                           -{formatCurrency(item.monthOutflows)}
                         </span>
                       </div>

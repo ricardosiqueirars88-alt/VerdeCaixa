@@ -189,6 +189,34 @@ export function SettlementsView() {
         </div>
       </div>
 
+      {/* Barra proporcional A Receber vs A Pagar */}
+      {settlementsData.totalReceivableRemaining + settlementsData.totalPayableRemaining > 0 ? (
+        <div className={`${CARD_CLASS} px-4 py-3 space-y-1.5`}>
+          {(() => {
+            const total =
+              settlementsData.totalReceivableRemaining + settlementsData.totalPayableRemaining;
+            const recPct = Math.round((settlementsData.totalReceivableRemaining / total) * 100);
+            const payPct = 100 - recPct;
+            return (
+              <>
+                <div className="flex items-center justify-between text-[11px] font-semibold">
+                  <span className="text-emerald-700 dark:text-emerald-400">
+                    A Receber ({recPct}%)
+                  </span>
+                  <span className="text-amber-700 dark:text-amber-400">
+                    A Pagar ({payPct}%)
+                  </span>
+                </div>
+                <div className="flex h-2 w-full overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
+                  <div className="h-full bg-emerald-600 transition-all" style={{ width: `${recPct}%` }} />
+                  <div className="h-full bg-amber-500/85 transition-all" style={{ width: `${payPct}%` }} />
+                </div>
+              </>
+            );
+          })()}
+        </div>
+      ) : null}
+
       {/* Controles de Visualização */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="inline-flex rounded-xl bg-zinc-100 dark:bg-[#111513] border border-zinc-200 dark:border-zinc-800 p-1 text-xs">
@@ -253,74 +281,103 @@ export function SettlementsView() {
               <p className="text-sm text-zinc-500">Nenhuma pessoa registrada ainda.</p>
             </div>
           ) : (
-            settlementsData.byPerson.map((group) => (
-              <div key={group.personName} className={`${CARD_CLASS} p-5 space-y-3`}>
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#064E3B] text-white font-bold">
-                      <User className="h-5 w-5" />
-                    </div>
-                    <div>
-                      <h3 className="text-base font-bold text-zinc-950 dark:text-white">
-                        {group.personName}
-                      </h3>
-                      <p className="text-xs text-zinc-500">
-                        {group.items.length} registro(s) vinculados
-                      </p>
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <span className="text-[11px] text-zinc-500 block">Saldo Líquido</span>
-                    <span
-                      className={cn(
-                        'text-lg font-extrabold tabular-nums',
-                        group.netBalance > 0
-                          ? 'text-emerald-700 dark:text-emerald-400'
-                          : group.netBalance < 0
-                          ? 'text-zinc-950 dark:text-white'
-                          : 'text-zinc-400'
-                      )}
-                    >
-                      {group.netBalance > 0
-                        ? `Te deve ${formatCurrency(group.netBalance)}`
-                        : group.netBalance < 0
-                        ? `Você deve ${formatCurrency(Math.abs(group.netBalance))}`
-                        : 'Zerado'}
-                    </span>
-                  </div>
-                </div>
+            settlementsData.byPerson.map((group) => {
+              const initials = group.personName
+                .trim()
+                .split(/\s+/)
+                .slice(0, 2)
+                .map((p) => p[0]?.toUpperCase() ?? '')
+                .join('');
 
-                <div className="divide-y divide-zinc-100 dark:divide-zinc-800/70 pt-2 border-t border-zinc-100 dark:border-zinc-800">
-                  {group.items.map((item) => (
-                    <div key={item.settlement.id} className="flex items-center justify-between py-2 text-xs">
-                      <div className="min-w-0 pr-2">
-                        <p className="truncate font-semibold text-zinc-800 dark:text-zinc-200">
-                          {item.settlement.description}
-                        </p>
-                        <p className="text-zinc-500">
-                          {item.settlement.direction === 'receivable' ? 'A receber' : 'A pagar'} •{' '}
-                          Original {formatCurrency(item.settlement.originalAmount)}
-                        </p>
+              return (
+                <div
+                  key={group.personName}
+                  className={`${CARD_CLASS} overflow-hidden transition hover:border-emerald-700/40 hover:shadow-md`}
+                >
+                  <div
+                    className={cn(
+                      'h-1.5 w-full',
+                      group.netBalance > 0
+                        ? 'bg-emerald-600'
+                        : group.netBalance < 0
+                        ? 'bg-amber-500'
+                        : 'bg-zinc-300 dark:bg-zinc-700'
+                    )}
+                  />
+                  <div className="p-5 space-y-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        <div
+                          className={cn(
+                            'flex h-10 w-10 items-center justify-center rounded-xl text-white font-extrabold text-sm shadow-xs',
+                            group.netBalance >= 0 ? 'bg-[#064E3B]' : 'bg-amber-600'
+                          )}
+                        >
+                          {initials || <User className="h-5 w-5" />}
+                        </div>
+                        <div>
+                          <h3 className="text-base font-bold text-zinc-950 dark:text-white">
+                            {group.personName}
+                          </h3>
+                          <p className="text-xs text-zinc-500">
+                            {group.items.length} registro(s) vinculados
+                          </p>
+                        </div>
                       </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <span className="font-bold tabular-nums">
-                          {item.isSettled ? 'Quitado' : formatCurrency(item.remainingAmount)}
+                      <div className="text-right">
+                        <span className="text-[11px] text-zinc-500 block">Saldo Líquido</span>
+                        <span
+                          className={cn(
+                            'text-lg font-extrabold tabular-nums',
+                            group.netBalance > 0
+                              ? 'text-emerald-700 dark:text-emerald-400'
+                              : group.netBalance < 0
+                              ? 'text-amber-700 dark:text-amber-400'
+                              : 'text-zinc-400'
+                          )}
+                        >
+                          {group.netBalance > 0
+                            ? `Te deve ${formatCurrency(group.netBalance)}`
+                            : group.netBalance < 0
+                            ? `Você deve ${formatCurrency(Math.abs(group.netBalance))}`
+                            : 'Zerado'}
                         </span>
-                        {!item.isSettled ? (
-                          <button
-                            type="button"
-                            onClick={() => openPayModal(item.settlement, item.remainingAmount)}
-                            className="rounded-lg bg-[#064E3B] px-2.5 py-1 text-[11px] font-semibold text-white cursor-pointer"
-                          >
-                            Abater
-                          </button>
-                        ) : null}
                       </div>
                     </div>
-                  ))}
+
+                    <div className="divide-y divide-zinc-100 dark:divide-zinc-800/70 pt-2 border-t border-zinc-100 dark:border-zinc-800">
+                      {group.items.map((item) => (
+                        <div key={item.settlement.id} className="flex items-center justify-between py-2 text-xs">
+                          <div className="min-w-0 pr-2">
+                            <p className="truncate font-semibold text-zinc-800 dark:text-zinc-200">
+                              {item.settlement.description}
+                            </p>
+                            <p className="text-zinc-500">
+                              {item.settlement.direction === 'receivable' ? 'A receber' : 'A pagar'} •{' '}
+                              Original {formatCurrency(item.settlement.originalAmount)}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="font-bold tabular-nums">
+                              {item.isSettled ? 'Quitado' : formatCurrency(item.remainingAmount)}
+                            </span>
+                            {!item.isSettled ? (
+                              <button
+                                type="button"
+                                onClick={() => openPayModal(item.settlement, item.remainingAmount)}
+                                className="rounded-lg bg-[#064E3B] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#047857] cursor-pointer"
+                              >
+                                Abater
+                              </button>
+                            ) : null}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
                 </div>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
       ) : visibleItems.length === 0 ? (
@@ -340,34 +397,65 @@ export function SettlementsView() {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {visibleItems.map((item) => {
             const isReceivable = item.settlement.direction === 'receivable';
+            const initials = item.settlement.personName
+              .trim()
+              .split(/\s+/)
+              .slice(0, 2)
+              .map((p) => p[0]?.toUpperCase() ?? '')
+              .join('');
+
             return (
-              <div key={item.settlement.id} className={`${CARD_CLASS} p-5 flex flex-col justify-between gap-4`}>
+              <div
+                key={item.settlement.id}
+                className={`${CARD_CLASS} overflow-hidden flex flex-col justify-between transition hover:border-emerald-700/40 hover:shadow-md`}
+              >
+                <div
+                  className={cn(
+                    'h-1.5 w-full',
+                    item.isSettled
+                      ? 'bg-emerald-500'
+                      : isReceivable
+                      ? 'bg-[#064E3B]'
+                      : 'bg-amber-500'
+                  )}
+                />
+                <div className="p-5 flex-1 flex flex-col justify-between gap-4">
                 <div className="space-y-3">
                   <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={cn(
-                            'rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider',
-                            isReceivable
-                              ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300'
-                              : 'bg-zinc-900/10 dark:bg-white/10 text-zinc-900 dark:text-zinc-100'
-                          )}
-                        >
-                          {isReceivable ? 'A Receber' : 'A Pagar'}
-                        </span>
-                        {item.isSettled ? (
-                          <span className="inline-flex items-center gap-1 rounded-md bg-emerald-600/20 px-2 py-0.5 text-[10px] font-bold uppercase text-emerald-700 dark:text-emerald-300">
-                            <CheckCircle2 className="h-3 w-3" /> Quitado
-                          </span>
-                        ) : null}
+                    <div className="flex items-start gap-3 min-w-0">
+                      <div
+                        className={cn(
+                          'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white font-extrabold text-sm shadow-xs',
+                          isReceivable ? 'bg-[#064E3B]' : 'bg-amber-600'
+                        )}
+                      >
+                        {initials || <User className="h-5 w-5" />}
                       </div>
-                      <h3 className="mt-1.5 text-base font-bold text-zinc-950 dark:text-white">
-                        {item.settlement.personName}
-                      </h3>
-                      <p className="text-xs text-zinc-600 dark:text-zinc-400">
-                        {item.settlement.description}
-                      </p>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span
+                            className={cn(
+                              'rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider',
+                              isReceivable
+                                ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300'
+                                : 'bg-amber-500/15 text-amber-800 dark:text-amber-300'
+                            )}
+                          >
+                            {isReceivable ? 'A Receber' : 'A Pagar'}
+                          </span>
+                          {item.isSettled ? (
+                            <span className="inline-flex items-center gap-1 rounded-md bg-emerald-600/20 px-2 py-0.5 text-[10px] font-bold uppercase text-emerald-700 dark:text-emerald-300">
+                              <CheckCircle2 className="h-3 w-3" /> Quitado
+                            </span>
+                          ) : null}
+                        </div>
+                        <h3 className="mt-1 text-base font-bold text-zinc-950 dark:text-white truncate">
+                          {item.settlement.personName}
+                        </h3>
+                        <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                          {item.settlement.description}
+                        </p>
+                      </div>
                     </div>
                     <button
                       type="button"
@@ -376,7 +464,7 @@ export function SettlementsView() {
                           deleteSettlement(item.settlement.id);
                         }
                       }}
-                      className="rounded-lg p-1.5 text-zinc-400 hover:bg-red-500/10 hover:text-red-600 cursor-pointer"
+                      className="rounded-lg p-1.5 text-zinc-400 hover:bg-red-500/10 hover:text-red-600 cursor-pointer shrink-0"
                       title="Excluir registro"
                     >
                       <Trash2 className="h-4 w-4" />
@@ -460,6 +548,7 @@ export function SettlementsView() {
                       : 'Registrar Pagamento Parcial / Total'}
                   </button>
                 ) : null}
+                </div>
               </div>
             );
           })}
